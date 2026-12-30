@@ -1,0 +1,11 @@
+node_modules/
+jobs/*
+!jobs/README.md
+library/*
+!library/README.md
+resolve/presets/
+tmp/
+__pycache__/
+*.pyc
+.DS_Store
+.venv/

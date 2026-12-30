@@ -1,0 +1,1995 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Przegląd VSP</title>
+<meta name="claude:search" content="Przegląd wyrenderowanych materiałów wideo z komentarzami przy klatkach, na wzór frame.io i v2.video. Odtwarzacz z przewijaniem klatka po klatce, lista materiałów i wersji, komentarz pod filmem do klatki albo zakresu, rysowanie po kadrze, transkrypt. Wybór tytułu na szkicu i akcept gotowej rolki w nagłówku.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: narzędzie montażysty, ciche i dopracowane; obraz jest najważniejszy, reszta schodzi mu z drogi.
+   IDEA: kino w ciemnej sali (v2.video, Artlist, frame.io): film na środku, pod nim pole komentarza, które rośnie
+         z pigułki "Dodaj komentarz przy 0:03", oś czasu z kropkami uwag, z boku materiały i wersje, po prawej panel (tytuły szkicu, uwagi,
+         transkrypt, opis), w nagłówku jedna decyzja o rolce: tytuł na szkicu, akcept na gotowej. Pod obrazem nic więcej.
+   COLOUR and TYPE: prawie czarny grafit, jeden ciepły akcent (bursztyn) dla czasu i uwag, zieleń dla zrobionych;
+         Inter, kody czasu w JetBrains Mono.
+   MOTION: krótkie, sprężyste przejścia (pole komentarza, nowe kropki na osi, nowe karty, zakładki); bez ruchu
+         przy prefers-reduced-motion. */
+:root{color-scheme:dark;--bg:#0b0b0d;--bg2:#111114;--panel:#141417;--panel2:#1a1a1e;--line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.12);
+  --ink:#f2f2f3;--dim:#8d8d96;--dim2:#5f5f68;--acc:#f5c451;--acc-ink:#1a1405;--acc2:#7aa7ff;--pub:#b794ff;--ok:#4ad58a;--red:#ff5a4e;--stage:#000;
+  --r:14px;--ease:cubic-bezier(.2,.9,.25,1);--spring:cubic-bezier(.34,1.56,.64,1)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,select,textarea,input{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line2);border-radius:9px;padding:7px 12px;cursor:pointer;min-height:34px;transition:background .15s,border-color .15s,color .15s,transform .15s var(--ease),opacity .15s}
+button:hover{border-color:rgba(255,255,255,.22);background:#202025}
+button:active{transform:scale(.97)}
+button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+button.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+button.primary{background:var(--ink);border-color:var(--ink);color:#0b0b0d;font-weight:600}
+button.primary:hover{background:#fff}
+button:disabled{opacity:.4;cursor:default;transform:none}
+button.ghost{background:transparent;border-color:transparent;color:var(--dim)}
+button.ghost:hover{background:rgba(255,255,255,.06);color:var(--ink)}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+svg{flex:none}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.09);border-radius:10px;border:3px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- header: breadcrumb, db state, the one decision about the reel on screen (draft: title, finished: accept) ---------- */
+header{display:flex;align-items:center;gap:12px;padding:0 16px;height:56px;border-bottom:1px solid var(--line);background:var(--bg)}
+header h1{font-size:13.5px;margin:0;font-weight:500;flex:1 1 auto;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden}
+.logo{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--acc);color:var(--acc-ink);font-weight:800;font-size:11px;letter-spacing:-.02em;flex:none}
+.crumb{overflow:hidden;text-overflow:ellipsis}
+.crumb+.crumb::before{content:"/";color:var(--dim2);margin-right:8px}
+#jobname{font-weight:600}#crumbmat{color:var(--dim)}#crumbver{color:var(--dim2);flex:none}
+#db{color:var(--dim);font-size:12px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+#db::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--dim2)}
+#db.err{color:var(--red)}#db.err::before{background:var(--red)}
+#db.ok::before{background:var(--ok);box-shadow:0 0 0 3px rgba(74,213,138,.15)}
+/* accept of the finished material: full quality on Google Drive */
+#acc,#dec{display:flex;align-items:center;gap:8px;flex:0 1 auto}
+#accb,#accl,#acclb,#pkok{display:inline-flex;align-items:center;gap:8px;flex:none;min-height:36px;padding:7px 16px;border-radius:999px;font-weight:600;white-space:nowrap}
+#accb svg,#accl svg,#pkok svg{width:16px;height:16px}
+#accb,#pkok{background:rgba(74,213,138,.13);border-color:rgba(74,213,138,.4);color:var(--ok)}#accb:hover,#pkok:hover{background:rgba(74,213,138,.22)}
+#accl,#acclb{background:var(--ok);color:#06210f;text-decoration:none}#accl:hover,#acclb:hover{filter:brightness(1.08)}#accl:focus-visible,#acclb:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+#accs,#pks{color:var(--dim);font-size:12.5px;max-width:460px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#acc.fail #accs{color:var(--red)}#acc.busy #accs,#dec.won #pks{color:var(--ok)}#dec.fail #pks{color:var(--red)}#dec.no #pks{color:var(--red)}
+#panelbtn{min-height:34px;width:34px;padding:0;display:inline-grid;place-items:center}
+#panelbtn svg{width:18px;height:18px}
+
+/* ---------- what the agent is doing now: a button in the header, the steps in a box under it ---------- */
+#pgb,#srt{flex:none;display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:6px 12px;white-space:nowrap}
+#pgb svg{width:18px;height:18px;transform:rotate(-90deg)}
+#pgb circle{fill:none;stroke-width:3;stroke:rgba(255,255,255,.16)}#pgb circle+circle{stroke:var(--acc);stroke-linecap:round;transition:stroke-dashoffset .5s var(--ease)}
+#pgb.run svg{animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+#pgb.done circle+circle{stroke:var(--ok)}#pgb.fail circle+circle{stroke:var(--red)}#pgb.stale circle+circle{stroke:var(--dim)}
+#prog{position:fixed;z-index:45;top:62px;right:16px;width:min(360px,calc(100vw - 24px));max-height:calc(100dvh - 80px);overflow:auto;padding:14px 16px 16px;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r);box-shadow:0 18px 50px rgba(0,0,0,.55);font-size:13.5px;animation:pop .2s var(--ease)}
+#pghd{display:flex;align-items:flex-start;gap:8px}
+#pgt{font-weight:600;flex:1;overflow-wrap:anywhere}
+#pgx{flex:none;min-height:32px;width:32px;padding:0;margin:-6px -8px 0 0;border-color:transparent;background:transparent;color:var(--dim);font-size:18px}
+#pgs{color:var(--dim);overflow-wrap:anywhere;margin-top:2px}#pgs:empty{display:none}
+#pgl{margin-top:8px;font-size:15px;font-weight:600;color:var(--acc)}#pgl:empty{display:none}
+#pgsteps{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:9px}#pgsteps:empty{display:none}
+#pgsteps li{display:flex;gap:10px;color:var(--dim2)}
+#pgsteps li::before{content:"";flex:none;width:9px;height:9px;margin-top:5px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--dim2)}
+#pgsteps li.ok{color:var(--dim)}#pgsteps li.ok::before{background:var(--ok);box-shadow:none}
+#pgsteps li.now{color:var(--ink);font-weight:600}#pgsteps li.now::before{background:var(--acc);box-shadow:none}
+#prog.fail li.now::before{background:var(--red)}#prog.stale li.now::before{background:var(--dim)}
+#pga{color:var(--dim2);font-size:12px;margin-top:12px}
+.st.work{background:rgba(245,196,81,.14);color:var(--acc)}
+
+/* ---------- cover: the chosen frame, its layers, download ---------- */
+#cvw{position:fixed;inset:0;z-index:50;background:rgba(5,5,7,.78);display:grid;place-items:center;padding:20px}
+#cvbox{display:grid;grid-template-columns:minmax(0,auto) 290px;max-width:min(1180px,100%);max-height:100%;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r);overflow:hidden;animation:pop .25s var(--ease)}
+#cvpic{background:#000;display:grid;place-items:center;position:relative;min-height:220px;min-width:240px}
+#cvpic canvas{display:block;max-width:100%;max-height:calc(100dvh - 42px)}
+#cvpic.busy canvas{opacity:.55}
+#cvload{position:absolute;color:var(--dim);font-size:13px}
+#cvside{padding:16px;display:flex;flex-direction:column;gap:14px;overflow:auto}
+#cvside h2{margin:0;font-size:15px;font-weight:600;display:flex;align-items:center}#cvside h2 button{margin-left:auto;width:32px;min-height:32px;padding:0;border-color:transparent;background:transparent;font-size:18px}
+#cvstep{display:flex;gap:6px;align-items:center}#cvstep .mono{flex:1;text-align:center}
+#cvlay{display:flex;flex-direction:column;gap:2px}
+#cvlay h3{margin:0 0 4px;font-size:12px;font-weight:600;color:var(--dim)}
+#cvlay label{display:flex;align-items:center;gap:10px;min-height:38px;padding:4px 8px;margin:0 -8px;border-radius:9px;cursor:pointer}
+#cvlay label:hover{background:rgba(255,255,255,.05)}
+#cvlay input{width:18px;height:18px;accent-color:var(--acc);margin:0;flex:none}
+#cvlay label.off{color:var(--dim)}#cvlay label span+span{margin-left:auto;font-size:12px;color:var(--dim2)}
+#cvlay p{margin:0;color:var(--dim);font-size:13px}
+#cvmsg{color:var(--dim);font-size:12.5px;min-height:18px}
+#cvsave{margin-top:auto;min-height:42px}
+
+/* ---------- three columns: materials + versions, the screening room, notes ---------- */
+main{display:grid;grid-template-columns:var(--wm,264px) minmax(0,1fr) var(--ws,380px);height:calc(100vh - 56px);height:calc(100dvh - 56px);position:relative;transition:grid-template-columns .35s var(--ease)}
+body.noside main{grid-template-columns:var(--wm,264px) minmax(0,1fr) 0px}
+body.noside #side{opacity:0;pointer-events:none}
+aside,section{overflow:auto}
+#mats{background:var(--bg);padding:10px 10px 24px}
+#mats h2,#vlh{font-size:11.5px;font-weight:600;color:var(--dim2);margin:14px 8px 8px;text-transform:uppercase;letter-spacing:.06em}
+.mat{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid transparent;border-radius:11px;padding:7px;background:transparent;margin-bottom:2px}
+.mat:hover{background:rgba(255,255,255,.04);border-color:transparent}
+.mat.cur{background:var(--panel2);border-color:var(--line2)}
+.th{position:relative;flex:none;width:64px;height:40px;border-radius:7px;overflow:hidden;background:linear-gradient(135deg,#1e1e23,#141417)}
+.th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s}
+.th img.on{opacity:1}
+.th .d{position:absolute;right:3px;bottom:3px;background:rgba(0,0,0,.7);color:#fff;font:600 10px/1 "JetBrains Mono",monospace;padding:2px 4px;border-radius:4px}
+.mi{flex:1 1 auto;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.mat b{display:block;font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mat span.s{color:var(--dim);font-size:11.5px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--acc);color:var(--acc-ink);font-size:10.5px;font-weight:700}
+.tag.ok{color:var(--ok)}
+.badge.done{background:rgba(74,213,138,.16);color:var(--ok)}
+/* accepted: a full green tick on the list and on the phone chips, with a count */
+.tick{display:inline-grid;place-items:center;flex:none;width:18px;height:18px;border-radius:50%;background:var(--ok);color:#06210f;font-size:11px;font-weight:800;line-height:1}
+.th .ab{position:absolute;right:3px;top:3px;background:var(--acc2);color:#0b0b0d;font:700 9.5px/1 Inter,sans-serif;padding:2px 4px;border-radius:4px}
+.th .tick{position:absolute;left:3px;top:3px;width:16px;height:16px;font-size:10px}
+/* published: violet, apart from green (accepted), amber (notes) and blue (hook B); A and B have their own mark */
+.mat.pub{background:rgba(183,148,255,.09);box-shadow:inset 3px 0 0 var(--pub)}.mat.pub:hover{background:rgba(183,148,255,.14)}.mat.pub.cur{background:rgba(183,148,255,.17)}
+.tag.pub{background:rgba(183,148,255,.18);color:var(--pub)}
+.th .ab{display:flex;gap:2px;padding:0;background:none}.th .ab i{font-style:normal;padding:2px 4px;border-radius:4px;background:var(--acc2)}.th .ab i.pub{background:var(--pub)}
+.tick.pub{background:var(--pub);color:#160a2e}
+.pubc{position:absolute;left:43px;bottom:12px;display:flex;align-items:center;gap:9px;min-height:36px;padding:0 10px 0 7px;border-radius:9px;cursor:pointer;font-size:13px;color:var(--dim);max-width:calc(100% - 55px)}
+.pubc:hover{background:rgba(255,255,255,.05);color:var(--ink)}
+.pubc input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--pub);cursor:pointer}.pubc input:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+.pubc small{font-size:12px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrow .tcard.hp{padding-bottom:50px}
+div.tcard{border:1px solid var(--line2)}
+.hrow.pub .tcard{border-color:rgba(183,148,255,.55);background:rgba(183,148,255,.09)}.hrow.pub .pubc{color:var(--pub);font-weight:600}.hrow.pub .pubc small{font-weight:400}
+#pubn{display:block;color:var(--pub);text-transform:none;letter-spacing:0;text-align:right}
+#accn{float:right;color:var(--ok);text-transform:none;letter-spacing:0}
+.tag{display:inline-block;font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.07);color:var(--dim)}
+.tag.new{background:rgba(245,196,81,.14);color:var(--acc)}
+#vlist .mat .th{width:52px;height:32px}
+
+/* ---------- the screening room ---------- */
+#center{background:radial-gradient(1200px 600px at 50% 0%,#15151a 0%,var(--bg) 70%);display:flex;flex-direction:column;align-items:center;padding:22px 28px 40px}
+#player{width:100%;max-width:1100px;display:flex;flex-direction:column;align-items:center}
+#mchips,#more{display:none}
+#stage{position:relative;width:min(100%,calc(var(--hs,60vh) * var(--ar,1.7778)));aspect-ratio:var(--ar,1.7778);background:var(--stage);border-radius:var(--r);overflow:hidden;
+  box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 30px 80px -20px rgba(0,0,0,.8),0 0 0 1px var(--line);cursor:pointer;touch-action:pan-y;-webkit-user-select:none;user-select:none;flex:none}
+#stage:fullscreen{width:100vw;height:100vh;aspect-ratio:auto;border-radius:0}
+#stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
+#ink{position:absolute;touch-action:none}
+#ink.drawing{cursor:crosshair}
+#stage.drawing{box-shadow:0 0 0 2px var(--acc),0 30px 80px -20px rgba(0,0,0,.8)}
+#empty{position:absolute;inset:0;display:grid;place-items:center;color:#9a9aa3;text-align:center;padding:24px;background:#000}
+#flash{position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;background:rgba(10,10,12,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:grid;place-items:center;opacity:0;transform:scale(1.25);transition:opacity .45s,transform .45s var(--ease);pointer-events:none}
+#flash svg{width:30px;height:30px;fill:#fff}#flash.show{opacity:1;transform:scale(1);transition:none}
+#drawbadge{position:absolute;left:12px;top:12px;padding:5px 10px;border-radius:999px;background:var(--acc);color:var(--acc-ink);font-size:12px;font-weight:600;pointer-events:none;opacity:0;transform:translateY(-6px);transition:opacity .2s,transform .3s var(--ease)}
+#stage.drawing #drawbadge{opacity:1;transform:none}
+
+/* ---------- draft: the title over the picture; titles to choose from in a tab: beside the picture, on a phone and tablet
+   under it ("Lepiej, żeby tytuły na telefonie były niżej, w zakładce"); a short row only when the side panel is folded away ---------- */
+#ttl{position:absolute;pointer-events:none;overflow:hidden;container-type:inline-size}
+#ttl div{position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:88.9%;text-align:center;font-family:TitleFont,Inter,sans-serif}
+#pick{display:none;align-items:center;justify-content:center;gap:8px;margin-top:14px;flex:none}
+#pkt{display:inline-flex;align-items:center;gap:6px}
+#pkt button{position:relative;width:44px;min-height:40px;padding:0;font-weight:600}
+#pkt button.on{background:var(--ink);border-color:var(--ink);color:#0b0b0d}
+#pkt button.won::after{content:"";position:absolute;right:-3px;top:-3px;width:11px;height:11px;border-radius:50%;background:var(--ok);border:2px solid var(--bg)}
+#pkno{min-height:40px;white-space:nowrap}
+#ttls{padding:6px 12px 20px;overflow:auto;flex:1 1 auto}
+#ttls p{margin:4px 4px 12px;color:var(--dim);font-size:13px;line-height:1.5}
+.tcard{display:grid;grid-template-columns:28px 1fr;gap:2px 10px;width:100%;padding:12px;margin:0 0 8px;border-radius:12px;text-align:left;background:transparent;line-height:1.4}
+.tcard:active{transform:none}.tcard .no{grid-row:1/3;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.07);color:var(--dim);font-weight:700;font-size:13px}
+.tcard b{font-size:15px;font-weight:600;overflow-wrap:anywhere;padding-top:3px}.tcard i{font-style:normal;font-size:12px;color:var(--dim2)}
+.tcard.on{color:var(--ink);background:var(--panel2);border-color:rgba(255,255,255,.3)}.tcard.on .no{background:var(--ink);color:#0b0b0d}
+.tcard.won i{color:var(--ok);font-weight:600}.tcard.won .no{background:var(--ok);color:#06210f}
+#ttls .tact{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}#ttls .tact button{flex:1 1 auto;min-height:38px}
+#ttls.no .tcard{opacity:.5}
+.tpick{display:block;width:100%;min-height:44px;margin:-2px 0 12px;border-radius:12px;font-weight:600;background:rgba(74,213,138,.13);border-color:rgba(74,213,138,.4);color:var(--ok)}
+/* second hook: the same tab as the titles of a draft,
+   so nothing new stands under the picture; A and B are cards, a tap plays that version */
+.hrow{position:relative}.hrow .tcard{padding-right:56px}
+.hdl{position:absolute;right:8px;top:8px;width:40px;min-height:40px;padding:0;display:grid;place-items:center;border-color:transparent;background:transparent;color:var(--dim)}.hdl svg{width:19px;height:19px;fill:currentColor}
+.tcard.two .no{background:rgba(122,167,255,.18);color:var(--acc2)}.tcard.two i{color:var(--acc2);font-weight:600}.tcard.two.on .no{background:var(--acc2);color:#0b0b0d}
+.tcard.wait i{color:var(--acc);font-weight:600}
+.hacts{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px}.hacts button{min-height:34px;font-size:13px}
+.hacts .addb,.hnew{color:var(--acc2);border-color:rgba(122,167,255,.4);background:rgba(122,167,255,.1);font-weight:600}
+.hnew{display:block;width:100%;min-height:46px;margin:0 0 8px;border-radius:12px;border-style:dashed}.hnew:hover,.hacts .addb:hover{background:rgba(122,167,255,.18);border-color:rgba(122,167,255,.6)}
+.hform{padding:12px;margin:0 0 10px;border-radius:12px;background:var(--panel2);border:1px solid rgba(122,167,255,.45)}
+.hform label{display:block;font-size:13px;font-weight:600;margin-bottom:8px}
+.hform textarea{display:block;width:100%;height:66px;resize:none;border:1px solid var(--line2);border-radius:9px;padding:9px 11px;background:var(--bg);font-size:16px;line-height:1.45}
+#ttls .hform .hh{margin:8px 0 10px;padding:0;font-size:12.5px;color:var(--dim);line-height:1.4}#ttls .hform .hh.bad{color:var(--red)}
+.hform .hb{display:flex;gap:8px}.hform .hb button{min-height:40px}.hform .hb .primary{flex:1}
+.hsug{margin-top:12px;font-size:12.5px;color:var(--dim)}.hsug button{display:block;width:100%;text-align:left;margin-top:6px;min-height:38px;font-size:14px;background:transparent}
+body.hooking #acc,body.hooking #dec{display:none!important}   /* one decision at a time: first the text */
+#hkc{position:absolute;pointer-events:none}
+#ttl .old{color:transparent!important;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+body.draft #cover,body.draft #dl,body.draft #covers{display:none!important}
+.tag.won{color:var(--ok)}.tag.no{color:var(--red)}.mat.no b,#mchips .no .nm{opacity:.5;text-decoration:line-through}
+
+/* ---------- comment composer under the picture: a pill that grows into a card ---------- */
+#composer{width:min(100%,680px);margin-top:18px;position:relative}
+#cpill{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto;border-radius:999px;padding:8px 18px;min-height:38px;background:rgba(255,255,255,.05);border:1px solid var(--line2);color:var(--dim);font-size:13px;
+  transition:opacity .2s,transform .35s var(--ease),max-height .35s var(--ease),margin .35s var(--ease),padding .35s var(--ease),background .15s,color .15s;max-height:60px}
+#cpill:hover{background:rgba(255,255,255,.08);color:var(--ink);transform:translateY(-1px)}
+#cpill svg{width:15px;height:15px;fill:currentColor}
+#cpill .mono{color:var(--acc)}
+#cpill kbd{font:600 10.5px/1 "JetBrains Mono",monospace;padding:3px 5px;border-radius:5px;background:rgba(255,255,255,.08);color:var(--dim)}
+#composer.open #cpill{opacity:0;max-height:0;min-height:0;padding:0 18px;margin:0 auto;border-width:0;pointer-events:none;transform:scale(.92)}
+.cbox{max-height:0;overflow:hidden;opacity:0;transform:translateY(-8px) scale(.97);transition:max-height .45s var(--ease),opacity .25s,transform .4s var(--spring);margin:0 -20px;padding:0 20px}
+#composer.open .cbox{max-height:420px;opacity:1;transform:none;padding:2px 20px 24px;margin-bottom:-22px}
+#composer.open.done .cbox{overflow:visible}
+.ccard{background:var(--panel);border:1px solid var(--line2);border-radius:16px;padding:12px 12px 10px;box-shadow:0 20px 50px -20px rgba(0,0,0,.8);transition:border-color .2s,box-shadow .2s}
+#composer.open .ccard:focus-within{border-color:rgba(245,196,81,.45);box-shadow:0 0 0 4px rgba(245,196,81,.08),0 20px 50px -20px rgba(0,0,0,.8)}
+.chint{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--dim2);padding:0 4px 8px}
+.chint kbd{font:600 10.5px/1 "JetBrains Mono",monospace;padding:2px 5px;border-radius:4px;background:rgba(255,255,255,.07);color:var(--dim)}
+#text{display:block;width:100%;min-height:44px;max-height:220px;resize:none;border:0;background:transparent;padding:2px 4px 6px;font-size:15.5px;line-height:1.45;outline:none}
+#text::placeholder{color:var(--dim2)}
+.cfoot{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:3px 9px;border-radius:8px;background:rgba(245,196,81,.12);color:var(--acc);font-size:12px;border:0}
+.chip svg{width:13px;height:13px;fill:currentColor}
+#at{cursor:default}
+#at .lbl{color:var(--dim)}
+#range{display:inline-flex;gap:4px;align-items:center}
+#range>span:first-child{display:none}
+.cfoot button.mini{min-height:28px;padding:3px 9px;font-size:12px;border-radius:8px;background:transparent;border-color:transparent;color:var(--dim);display:inline-flex;align-items:center;gap:5px}
+.cfoot button.mini:hover{background:rgba(255,255,255,.06);color:var(--ink)}
+.cfoot button.mini svg{width:14px;height:14px}
+.cfoot button.mini.on{background:var(--acc);color:var(--acc-ink)}
+#rchip{display:inline-flex;align-items:center;gap:4px;background:rgba(122,167,255,.14);color:var(--acc2);border-radius:8px;padding:2px 3px 2px 9px;font-size:12px;animation:pop .35s var(--spring)}
+#rchip button{border:0;background:transparent;min-height:22px;padding:0 6px;color:inherit}
+#tools{display:inline-flex;align-items:center;gap:4px;padding-left:4px;margin-left:2px;border-left:1px solid var(--line2);animation:pop .3s var(--spring)}
+#tools button{min-height:28px;padding:3px 8px;font-size:12px;border-radius:8px;background:transparent;border-color:transparent;color:var(--dim)}
+#tools button.on{background:rgba(255,255,255,.1);color:var(--ink)}
+.sw{width:20px;height:20px;min-height:20px!important;padding:0!important;border-radius:50%!important;border:2px solid var(--panel)!important;box-shadow:0 0 0 1px var(--line2)}
+.sw.on{box-shadow:0 0 0 2px var(--ink)}
+.cfoot .sp{flex:1}
+#add{width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;display:inline-grid;place-items:center;background:rgba(255,255,255,.1);border:0;color:var(--dim);transition:background .2s,color .2s,transform .3s var(--spring)}
+#add svg{width:17px;height:17px}
+#add.ready{background:var(--ink);color:#0b0b0d;transform:scale(1.06)}
+#add.ready:hover{background:#fff}
+
+/* ---------- time bar: dots of the notes above, time below, transport ---------- */
+#bar{width:100%;max-width:1100px;margin-top:16px;position:relative}
+#lane{position:relative;height:26px;border-radius:8px;cursor:copy;user-select:none;touch-action:none;transition:background .2s}
+#lane:hover{background:rgba(255,255,255,.03)}
+#lane .lh{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11.5px;color:var(--dim2);pointer-events:none;white-space:nowrap;overflow:hidden;opacity:0;transition:opacity .2s}
+#lane:hover .lh{opacity:1}#lane.has .lh{display:none}
+#lane .rng{position:absolute;bottom:4px;height:4px;border-radius:2px;background:var(--acc);opacity:.45;pointer-events:none}#lane .rng.done{background:var(--ok)}
+#lane .pin{position:absolute;top:5px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--acc);border:2px solid var(--bg);cursor:pointer;z-index:2;transition:transform .25s var(--spring),box-shadow .2s}
+#lane .pin:hover{transform:scale(1.35);z-index:3}
+#lane .pin.done{background:var(--ok)}#lane .pin.old{opacity:.3}
+#lane .pin.sel{box-shadow:0 0 0 3px rgba(245,196,81,.35);transform:scale(1.2)}
+#lane .pin.fresh{animation:pinIn .6s var(--spring)}
+#lane .pin.fresh::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--acc);animation:ring 1.2s ease-out 2}
+@keyframes pinIn{0%{transform:translateY(-14px) scale(.2);opacity:0}100%{transform:none;opacity:1}}
+@keyframes ring{0%{transform:scale(.6);opacity:1}100%{transform:scale(2.2);opacity:0}}
+#lane .io{position:absolute;top:2px;bottom:2px;background:rgba(122,167,255,.18);border-radius:6px;box-shadow:inset 2px 0 0 var(--acc2),inset -2px 0 0 var(--acc2);pointer-events:none}
+#lane .lhd{position:absolute;top:4px;bottom:0;width:1px;background:var(--ink);opacity:.18;pointer-events:none}
+#track{position:relative;height:18px;cursor:pointer;user-select:none;touch-action:none}
+#track::before{content:"";position:absolute;left:0;right:0;top:7px;height:4px;border-radius:4px;background:rgba(255,255,255,.12);transition:top .2s var(--ease),height .2s var(--ease)}
+#track .prog{position:absolute;left:0;top:7px;height:4px;border-radius:4px;background:var(--acc);pointer-events:none;transition:top .2s var(--ease),height .2s var(--ease)}
+#track .tk{position:absolute;top:5px;width:2px;height:8px;margin-left:-1px;border-radius:1px;background:rgba(255,255,255,.55);pointer-events:none;transition:top .2s var(--ease),height .2s var(--ease)}
+#track .tk.done{background:var(--ok)}
+#track .head{position:absolute;top:3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.5);pointer-events:none;transform:scale(0);transition:transform .2s var(--spring)}
+#track:hover::before,#track:hover .prog,#track.drag::before,#track.drag .prog{top:6px;height:6px}
+#track:hover .tk{top:4px;height:10px}
+#track:hover .head,#track.drag .head,body.paused #track .head{transform:scale(1)}
+#ttip{position:absolute;bottom:calc(100% + 2px);transform:translateX(-50%);padding:3px 7px;border-radius:6px;background:var(--ink);color:#0b0b0d;font:600 11px/1.2 "JetBrains Mono",monospace;pointer-events:none;opacity:0;transition:opacity .12s;white-space:nowrap;z-index:5}
+#ttip.show{opacity:1}
+#transport{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4px;margin-top:6px}
+#transport .tl,#transport .tm,#transport .tr{display:flex;align-items:center;gap:2px;min-width:0}
+#transport .tm{gap:6px}#transport .tr{justify-content:flex-end}
+.ico{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 9px}
+.ico svg{width:16px;height:16px;fill:currentColor}
+#transport .ico{border:0;background:transparent;min-height:36px;min-width:36px;border-radius:9px;color:var(--ink);opacity:.85}
+#transport .ico:hover{background:rgba(255,255,255,.07);opacity:1}
+#transport .ico.on{background:rgba(245,196,81,.15);color:var(--acc);opacity:1}
+#transport .ico svg{width:18px;height:18px}
+#play.ico{width:44px;height:44px;min-width:44px;border-radius:50%;background:var(--ink)!important;color:#0b0b0d!important;padding:0;opacity:1!important}
+#play.ico:hover{transform:scale(1.06)}
+#play.ico svg{width:20px;height:20px}
+#playt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#tcbox{display:flex;align-items:baseline;gap:6px;white-space:nowrap;flex:none;padding-left:4px}
+#tc{font-size:13px;color:var(--ink)}#tcf{font-size:11px;color:var(--dim2);margin-left:-2px}#dur{color:var(--dim2)}
+#rate{-webkit-appearance:none;appearance:none;text-align:center;min-width:40px;border:0;background:transparent;min-height:36px;padding:4px 6px;font-size:12.5px;cursor:pointer;border-radius:9px;color:var(--ink)}
+#rate:hover{background:rgba(255,255,255,.07)}
+#rate option,#ver option{background:var(--panel);color:var(--ink)}
+
+/* ---------- the title row under the bar: name, version, author of the render, file actions ---------- */
+#vhead{width:100%;max-width:1100px;display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+#vname{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vnote{color:var(--dim);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 0}
+#ver{border:1px solid var(--line2);background:var(--panel2);border-radius:8px;padding:4px 8px;min-height:30px;font-size:12.5px;max-width:220px}
+.grow{flex:1 1 auto}
+#covers{width:100%;max-width:1100px;margin-top:14px;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);animation:rise .4s var(--ease)}
+#covers h2{font-size:12px;font-weight:600;color:var(--dim);margin:0 0 10px;display:flex;gap:8px;align-items:center}
+#covers h2 button{margin-left:auto;min-height:26px;padding:2px 9px;font-size:12px}
+#coverlist{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.cv{flex:none;width:150px;border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--bg2);font-size:12px;animation:rise .4s var(--ease) backwards}
+.cv:nth-child(2){animation-delay:.07s}.cv:nth-child(3){animation-delay:.14s}
+.cv img{display:block;width:100%;border-radius:6px;cursor:pointer;background:#000}
+.cv p{margin:5px 0;color:var(--dim)}
+.cv button{min-height:26px;padding:2px 8px;font-size:12px;width:100%}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
+
+/* ---------- notes panel: tabs (notes, transcript), cards ---------- */
+#side{background:var(--bg2);border-left:1px solid var(--line);display:flex;flex-direction:column;transition:opacity .25s}
+#stabs{position:relative;display:flex;margin:12px 12px 6px;padding:3px;border-radius:11px;background:rgba(255,255,255,.05);flex:none}
+#stabs button{position:relative;z-index:1;flex:1;border:0;background:transparent;min-height:32px;border-radius:8px;font-size:13px;font-weight:500;color:var(--dim);display:inline-flex;align-items:center;justify-content:center;gap:6px}
+#stabs button.on{color:var(--ink)}
+#stabs button .cnt{font-size:11px;color:var(--dim2);font-weight:600}
+#stabs .ind{position:absolute;z-index:0;top:3px;bottom:3px;left:3px;width:calc((100% - 6px) / var(--tabs,2));border-radius:8px;background:var(--panel2);box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 2px 8px rgba(0,0,0,.4);transition:transform .35s var(--spring),width .3s var(--ease)}
+#stabs .ind{transform:translateX(calc(100% * var(--tab,0)))}
+#side h2.lh2{font-size:11.5px;font-weight:600;color:var(--dim2);margin:8px 16px 4px;text-transform:uppercase;letter-spacing:.06em}
+#list{padding:4px 10px 20px;overflow:auto;flex:1 1 auto}
+.ai{margin:4px 0 8px;padding:7px 10px 7px 12px;border-left:3px solid var(--red);border-radius:6px 10px 10px 6px;background:rgba(255,90,78,.08);font-size:13px;line-height:1.4}
+.ai b{color:var(--red);font-weight:600}
+.ai button,.ai p{display:flex;gap:8px;align-items:baseline;width:100%;margin:0;padding:4px 0;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left}
+.ai .mono{flex:none;color:var(--red)}
+@media(pointer:coarse){.ai button{min-height:36px;align-items:center}}
+body:not([data-tab=notes]) #list,body:not([data-tab=notes]) #side h2.lh2{display:none}
+body:not([data-tab=tr]) #tr,body:not([data-tab=desc]) #desc,body:not([data-tab=ttls]) #ttls{display:none}
+.c{position:relative;padding:12px 12px 10px;margin-bottom:6px;border-radius:12px;border:1px solid transparent;cursor:pointer;transition:background .2s,border-color .2s}
+.c:hover{background:rgba(255,255,255,.035)}
+.c.sel{background:var(--panel2);border-color:var(--line2)}
+.c.sel::before{content:"";position:absolute;left:-1px;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--acc)}
+.c.done.sel::before{background:var(--ok)}
+.c.fresh{animation:cardIn .55s var(--spring)}
+@keyframes cardIn{0%{opacity:0;transform:translateY(-10px) scale(.97);background:rgba(245,196,81,.12)}60%{background:rgba(245,196,81,.08)}100%{opacity:1;transform:none}}
+.c .top{display:flex;gap:8px;align-items:center}
+.c .who{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--dim);overflow:hidden}
+.c .who img,.c .who .av{width:22px;height:22px;border-radius:50%;flex:none}
+.c .who .av{display:inline-grid;place-items:center;background:#2a2a31;color:var(--dim);font-size:10px;font-weight:700}
+.c .who b{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c .ago{margin-left:auto;font-size:11.5px;color:var(--dim2);white-space:nowrap}
+.c .line2{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
+.c .n{font-weight:700;color:var(--dim2);font-size:11.5px}
+.c .tcc{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:6px;background:rgba(245,196,81,.12);color:var(--acc);font-size:11.5px}
+.c.done .tcc{background:rgba(74,213,138,.12);color:var(--ok)}
+.c .tcc svg{width:11px;height:11px;fill:currentColor}
+.c .txt{margin-top:7px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5}
+.c.done .txt{color:var(--dim)}
+.c .meta{font-size:11.5px;color:var(--dim2)}
+.st{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.06);color:var(--dim)}
+.st.sent{background:rgba(122,167,255,.13);color:var(--acc2)}
+.st.ok{background:rgba(74,213,138,.13);color:var(--ok)}
+.c .reply{margin-top:9px;padding:8px 10px;border-radius:10px;background:rgba(74,213,138,.07);border:1px solid rgba(74,213,138,.15);font-size:13px;white-space:pre-wrap;color:#cfe9da}
+.c .reply b{display:flex;align-items:center;gap:6px;font-size:11.5px;margin-bottom:3px;color:var(--ok)}
+.c .acts{display:flex;gap:4px;margin-top:8px;align-items:center;opacity:.0;max-height:0;overflow:hidden;transition:opacity .2s,max-height .25s var(--ease)}
+.c:hover .acts,.c.sel .acts,.c:focus-within .acts{opacity:1;max-height:40px}
+@media(hover:none){.c .acts{opacity:1;max-height:none}}
+.c .acts button{min-height:28px;padding:3px 9px;font-size:12px;border-radius:8px}
+.c .acts .main{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.c .acts .main svg,.c .acts .ib svg{width:15px;height:15px;flex:none}
+.c .acts .main.ok{border-color:rgba(74,213,138,.35);color:var(--ok);background:transparent}
+.c .acts .main.ok:hover{background:rgba(74,213,138,.1)}
+.c .acts .sp{flex:1}
+.c .acts .ib{border:0;background:transparent;color:var(--dim);min-width:30px;padding:3px;display:inline-flex;align-items:center;justify-content:center}
+.c .acts .ib:hover{background:rgba(255,255,255,.07);color:var(--ink)}
+.c .acts .ib.del:hover{color:var(--red);background:rgba(255,90,78,.1)}
+.c.old{opacity:.65}
+.c textarea{width:100%;min-height:70px;margin-top:8px;resize:vertical;border:1px solid var(--line2);border-radius:9px;padding:8px 10px;background:var(--bg);font-size:14px}
+.c .row{display:flex;gap:6px;margin-top:6px}
+.none{margin:10px 6px;padding:22px 16px;color:var(--dim);text-align:center;border:1px dashed var(--line2);border-radius:12px;font-size:13px;line-height:1.5}
+.none svg{display:block;margin:0 auto 8px;width:26px;height:26px;fill:var(--dim2)}
+details.oldv summary{padding:10px 6px;color:var(--dim);cursor:pointer;font-size:12.5px}
+#tr,#desc{padding:6px 16px 20px;overflow:auto;flex:1 1 auto}
+#tr h2{font-size:12px;font-weight:400;color:var(--dim2);margin:4px 0 12px;line-height:1.45}
+#words{line-height:2;font-size:15.5px;user-select:none;-webkit-user-select:none;touch-action:pan-y;color:#c9c9cf}
+#words .wd{padding:2px 2px;border-radius:5px;cursor:pointer;transition:background .15s,color .15s}
+#words .wd:hover{background:rgba(255,255,255,.06)}
+#words .wd.now{background:rgba(245,196,81,.18);color:#fff}
+#words .wd.selw{background:var(--red);color:#fff}
+#words .wd.cut{text-decoration:line-through;text-decoration-thickness:2px;color:var(--red);opacity:.75}
+#words .wd.cut.done{color:var(--ok)}
+
+/* transcript files: the same pill as "Postęp", kept inside the transcript panel */
+#srt{margin:0 0 12px}#srt svg{width:18px;height:18px;fill:none;stroke:var(--acc);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* descriptions for publishing, one block per platform */
+#desc .old{font-size:12.5px;color:var(--acc);margin:4px 0 12px;line-height:1.45}
+#desc .dblk{background:var(--panel2);border-radius:12px;padding:12px 14px 14px;margin:0 0 12px}
+#desc .dhd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 4px}
+#desc h3{font-size:13px;font-weight:600;color:var(--ink);margin:0 0 6px}
+#desc .dhd b{font-size:12px;font-weight:500;color:var(--dim)}
+#desc .dtx.dtt{font-size:15.5px;font-weight:600;color:var(--ink);line-height:1.4;margin:0 0 14px}
+#desc .dhd button{border-radius:999px;padding:5px 12px;font-size:12.5px;white-space:nowrap}
+#desc .dtx{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px;line-height:1.55;color:#c9c9cf;user-select:text;-webkit-user-select:text}
+
+/* ---------- toasts, menus ---------- */
+#undo{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,24px) scale(.96);opacity:0;pointer-events:none;z-index:61;display:flex;align-items:center;gap:14px;
+  background:#f2f2f3;color:#0b0b0d;padding:8px 8px 8px 16px;border-radius:12px;font-size:13.5px;font-weight:500;max-width:92vw;transition:opacity .25s,transform .35s var(--spring);box-shadow:0 12px 40px rgba(0,0,0,.5)}
+#undo.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#undo button{background:transparent;border:0;color:#b07a00;font-weight:700;min-height:32px;padding:4px 10px}
+.menu{position:fixed;z-index:50;min-width:230px;background:rgba(26,26,30,.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.55);padding:5px;transform-origin:top left;animation:menuIn .22s var(--ease)}
+@keyframes menuIn{from{opacity:0;transform:translateY(-4px) scale(.97)}to{opacity:1;transform:none}}
+.menu a{color:inherit;text-decoration:none}
+.menu button,.menu a{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:8px;padding:8px 10px;min-height:0;font-size:13px}
+.menu button:hover,.menu a:hover{background:rgba(255,255,255,.08)}
+.menu .mh{font-size:11.5px;color:var(--dim2);padding:6px 10px 4px}
+.menu .ms{color:var(--dim);font-size:12px;margin-left:6px}
+
+/* ---------- resizable panels (desktop) ---------- */
+.rz{display:none}
+@media(min-width:1001px){
+  .rz{display:block;position:absolute;z-index:8;touch-action:none}
+  .rz.col{top:0;bottom:0;width:9px;cursor:col-resize}
+  .rz::after{content:"";position:absolute;background:var(--acc);opacity:0;transition:opacity .15s}
+  .rz.col::after{top:0;bottom:0;left:4px;width:2px}
+  .rz:hover::after,.rz.on::after{opacity:.8}
+  #rz-m{left:calc(var(--wm,264px) - 5px)}
+  #rz-s{right:calc(var(--ws,380px) - 4px)}
+  body.noside #rz-s{display:none}
+  #rz-h{position:absolute;left:0;right:0;bottom:0;height:12px;cursor:row-resize;z-index:8}
+  #rz-h::after{content:"";position:absolute;left:50%;bottom:4px;width:44px;height:4px;margin-left:-22px;border-radius:2px;background:#fff;opacity:0;transition:opacity .15s}
+  #stage:hover #rz-h::after{opacity:.25}#rz-h:hover::after,#rz-h.on::after{opacity:.8!important}
+  body.rzing,body.rzing *{cursor:inherit!important;user-select:none!important}
+  body.rzing.col{cursor:col-resize}body.rzing.row{cursor:row-resize}
+  body.rzing video{pointer-events:none}
+  /* the picture takes the whole height: only the comment pill, the notes lane, the time bar and the controls stay under it */
+  #center{padding:16px 28px 14px}
+  #stage{--hsd:max(240px,calc(100dvh - 242px));width:min(100%,calc(var(--hs,var(--hsd)) * var(--ar,1.7778)));transition:width .25s var(--ease)}
+  body.rzing #stage{transition:none}
+  body:has(#composer.open) #stage{width:min(100%,calc(min(var(--hs,var(--hsd)),var(--hsd) - 125px) * var(--ar,1.7778)))}
+  #composer{margin-top:14px}#bar{margin-top:10px}
+  #vhead{display:none}
+  body.noside #pick{display:flex}body.noside.draft #stage{--hsd:max(240px,calc(100dvh - 296px))}
+}
+
+/* ---------- tablet: one column, notes under the player ---------- */
+@media(max-width:1000px){
+  main{grid-template-columns:1fr;height:auto}
+  body.noside main{grid-template-columns:1fr}
+  #center{order:1}#side{order:2;border-left:0;border-top:1px solid var(--line)}#mats{order:3}
+  #list,#tr,#desc,#ttls{max-height:none;overflow:visible}
+  #panelbtn{display:none}
+}
+/* ---------- phone: the player (materials, picture, comment pill, time bar) stays on top while notes or the
+   transcript scroll under it; secondary controls under "więcej"; 44 px touch targets ---------- */
+@media(max-width:760px){
+  html,main{overflow-x:clip}   /* the app's web view on iOS scrolls sideways to whatever sticks out, body's clip or not */
+  header{padding:0 12px;gap:8px;height:52px}
+  header h1 .crumb:not(#jobname),header .logo{display:none}
+  header h1{font-size:14px}
+  #db{font-size:0;gap:0}#db.err{font-size:11px;gap:6px}
+  #acc:has(#acclb:not([hidden])){flex:none}   /* two links: the long name of the job gives way, not the buttons */
+  #acc,#dec{gap:4px}#accb,#accl,#acclb,#accu,#pkok,#pku{min-height:40px}#accb,#accl,#acclb,#pkok{padding:6px 13px}#accs,#pks{font-size:12px}
+  main{display:block;height:auto}
+  #mats{display:none}
+  #center{display:contents}
+  #player{position:sticky;top:0;z-index:20;max-width:none;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 10px 24px rgba(0,0,0,.45);padding-bottom:8px}
+  #mchips{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;scrollbar-width:none;width:100%}
+  #mchips::-webkit-scrollbar{display:none}
+  #mchips button{flex:none;min-height:34px;border-radius:999px;padding:5px 12px;font-size:13px;white-space:nowrap;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.06);border-color:transparent}
+  #mchips button.cur{background:var(--ink);color:#0b0b0d}
+  #mchips .nm{max-width:190px;overflow:hidden;text-overflow:ellipsis}
+  #mchips{scroll-padding-left:92px}
+  #mchips button.acc{border:2px solid var(--ok);padding:4px 11px}
+  #mchips button.pub{border:2px solid var(--pub);padding:4px 11px}
+  #mchips .n{position:sticky;left:-12px;z-index:1;flex:none;display:flex;align-items:center;gap:6px;margin-left:-12px;padding:0 8px 0 12px;background:var(--bg);font-size:13px;font-weight:600;color:var(--ok);white-space:nowrap}
+  #stage{--hs:32vh;border-radius:0;width:min(100%,calc(32vh * var(--ar,1.7778)));box-shadow:none}
+  body.vert #stage{border-radius:12px;--hs:58vh;width:min(100%,calc(var(--hs) * var(--ar,.5625)));transition:width .25s ease}
+  /* vertical reel: big preview while watching; scrolling into notes or the transcript shrinks it, back at the top it grows again */
+  body.vert[data-tab=ttls] #stage{--hs:46vh}   /* the cards of the hooks are seen under the picture */
+  body.vert.mini #stage{--hs:30vh}
+  body.vert main{padding-bottom:60vh}
+  body.vert.draft #stage{--hs:46vh}body.vert.draft.mini #stage{--hs:30vh}
+  #composer{margin-top:10px;padding:0 12px;width:100%}
+  #cpill{min-height:40px;width:100%}
+  #cpill kbd,.chint{display:none}
+  #bar{padding:0 12px;margin-top:6px}
+  #lane{height:22px;cursor:default}#lane .lh{display:none}
+  #track{height:28px}#track::before,#track .prog{top:11px;height:6px}#track .tk{top:9px;height:10px}#track .head{top:8px;transform:scale(1)}
+  #transport .tl,#transport .tm,#transport .tr{gap:2px}
+  #vhead,#rate,#mute,#fs,#home,#keys,#cover,#dl{display:none!important}
+  #more{display:inline-flex}
+  #transport button{min-height:44px;min-width:44px}
+  #play.ico{width:46px;height:46px}
+  #dur{display:none}
+  #covers{margin:10px 12px 0;width:auto}
+  #side{border-top:0;background:var(--bg);overflow:visible}
+  #stabs{position:sticky;top:calc(var(--ph,0px) + 8px);z-index:10;margin:10px 12px 6px;background:rgba(30,30,34,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+  #stabs button{min-height:38px}
+  #side h2.lh2{display:none}
+  #tr{padding:8px 16px 40vh}#desc{padding:8px 16px 24px}#desc .dhd button{min-height:38px}#ttls{padding:4px 12px 24px}#ttls .tact button{min-height:44px}
+  #words{font-size:17px;line-height:2.1}
+  #words .wd{padding:4px 2px;scroll-margin-top:calc(var(--ph, 0px) + 60px)}
+  #list{padding:4px 8px 40vh}
+  .c .acts button{min-height:36px;padding:4px 10px}
+  .cfoot button.mini,#tools button{min-height:36px}
+  .menu button,.menu a{min-height:44px}
+  .hacts button,.hform .hb button,.hsug button{min-height:44px}.hdl{width:44px;min-height:44px;right:6px;top:6px}
+  .pubc{min-height:44px;bottom:10px;font-size:14px}.pubc input{width:20px;height:20px}.hrow .tcard.hp{padding-bottom:54px}
+  /* writing a hook: the keyboard takes half of the screen, so only the picture and the field stay */
+  body.hooking #mchips,body.hooking #composer,body.hooking #bar{display:none}
+  body.vert.hooking #stage,body.vert.draft.hooking #stage{--hs:32vh}
+}
+@media(max-width:760px){
+  #pgb,#srt{min-height:38px;padding:6px 11px}#prog{right:12px;top:58px}#pgx{min-height:44px;width:44px;margin:-12px -14px 0 0}
+  #cvw{padding:0}#cvbox{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;width:100%;height:100%;border:0;border-radius:0}
+  #cvpic{min-height:0;overflow:hidden}#cvpic canvas{max-height:100%;position:absolute;inset:0;margin:auto}
+  #cvside{gap:8px;max-height:56dvh;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}#cvlay label{min-height:44px}#cvstep button{min-height:44px;min-width:44px}#cvsave{min-height:48px;flex:none;position:sticky;bottom:0}
+}
+@media(pointer:coarse){#keys{display:none!important}}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:60;background:#f2f2f3;color:#0b0b0d;padding:10px 14px;border-radius:12px;font-size:14px;max-width:88vw;transition:opacity .2s,transform .3s var(--spring)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body class="paused">
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="undo" role="status" aria-live="polite"><span id="undot"></span><button id="undob">Cofnij</button></div>
+<header>
+  <h1 id="title"><span class="logo" aria-hidden="true">VSP</span><span class="crumb" id="jobname">Przegląd</span><span class="crumb" id="crumbmat"></span><span class="crumb" id="crumbver"></span></h1>
+  <span id="db">łączę z bazą...</span>
+  <button id="pgb" aria-haspopup="dialog" aria-expanded="false" title="Postęp pracy agenta" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><circle id="pgr" cx="10" cy="10" r="8" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><span>Postęp</span></button>
+  <div id="acc" role="group" aria-label="Akcept gotowego materiału" hidden>
+    <span id="accs" role="status"></span><button id="accu" class="ghost">Cofnij</button>
+    <button id="accb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span></span></button>
+    <a id="accl" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 4h2v8l3-3 1.4 1.4L12 15.8 6.6 10.4 8 9l3 3zM5 18h14v2H5z"/></svg><span></span></a>
+    <a id="acclb" target="_blank" rel="noopener"></a>
+  </div>
+  <div id="dec" role="group" aria-label="Szkic: wybór tytułu" hidden>
+    <span id="pks" role="status"></span><button id="pku" class="ghost"></button>
+    <button id="pkok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span></span></button>
+  </div>
+  <button id="panelbtn" class="ghost" title="Pokaż albo schowaj panel uwag" aria-label="Panel uwag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M14.5 4.5v15"/></svg></button>
+</header>
+<div id="prog" role="dialog" aria-label="Postęp pracy agenta" hidden><div id="pghd"><span id="pgt"></span><button id="pgx" title="Zamknij (Esc)" aria-label="Zamknij">&times;</button></div><div id="pgs"></div><div id="pgl"></div><ol id="pgsteps"></ol><div id="pga"></div></div>
+<div id="cvw" role="dialog" aria-modal="true" aria-label="Okładka" hidden><div id="cvbox">
+  <div id="cvpic"><canvas id="cvc"></canvas><span id="cvload">Wczytuję klatkę...</span></div>
+  <div id="cvside">
+    <h2>Okładka<button id="cvx" title="Zamknij (Esc)" aria-label="Zamknij">&times;</button></h2>
+    <div id="cvstep"><button id="cvb" aria-label="Klatka wstecz" title="Klatka wstecz (strzałka w lewo)">&lsaquo;</button><span class="mono" id="cvtc"></span><button id="cvf" aria-label="Klatka naprzód" title="Klatka naprzód (strzałka w prawo)">&rsaquo;</button></div>
+    <div id="cvlay"></div>
+    <div id="cvmsg" role="status"></div>
+    <button id="cvsave" class="primary">Pobierz PNG</button>
+  </div>
+</div></div>
+<main>
+  <div class="rz col" id="rz-m" data-k="wm" title="Przeciągnij: szerokość listy materiałów. Dwuklik: domyślnie."></div>
+  <div class="rz col" id="rz-s" data-k="ws" title="Przeciągnij: szerokość panelu uwag. Dwuklik: domyślnie."></div>
+  <aside id="mats"><h2>Materiały<span id="accn"></span><span id="pubn"></span></h2><div id="matlist"><div class="none">Wczytuję listę...</div></div><div id="vlh">Wersje</div><div id="vlist"></div></aside>
+  <section id="center">
+    <div id="player">
+      <div id="mchips" role="tablist" aria-label="Materiały"></div>
+      <div id="stage">
+        <div class="rz row" id="rz-h" data-k="h" title="Przeciągnij: wielkość obrazu. Dwuklik: domyślnie."></div>
+        <video id="vid" playsinline preload="auto"></video>
+        <canvas id="hkc" hidden></canvas>
+        <div id="ttl" hidden><div></div><div class="old" aria-hidden="true" hidden></div></div>
+        <canvas id="ink"></canvas>
+        <div id="flash"><svg viewBox="0 0 24 24"><path id="flashp" d="M8 5v14l11-7z"/></svg></div>
+        <div id="drawbadge">Rysujesz po kadrze</div>
+        <div id="empty">Wczytuję materiały...</div>
+      </div>
+      <div id="pick" role="group" aria-label="Szkic: wybór tytułu" hidden><span id="pkt"></span><button id="pkno">Odrzuć rolkę</button></div>
+      <div id="composer">
+        <button id="cpill" type="button" title="Komentarz w tym miejscu (C)"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4A1.5 1.5 0 0 1 4 14.5z"/></svg><span>Dodaj komentarz przy</span><span class="mono" id="pilltc">0:00</span><kbd>C</kbd></button>
+        <div class="cbox"><div class="cin"><div class="ccard">
+          <div class="chint"><span>Komentarz trafi na oś czasu i do panelu obok</span><span><kbd>Cmd</kbd> + <kbd>Enter</kbd> dodaje, <kbd>Esc</kbd> zamyka</span></div>
+          <textarea id="text" rows="1" placeholder="Co jest nie tak w tym miejscu?"></textarea>
+          <div class="cfoot">
+            <span id="at" class="chip" title="Komentarz przy tej klatce"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm1 4.5V12l3.5 2.1-.9 1.5L11 13V7.5z"/></svg><span class="mono" id="atc">-</span></span>
+            <span id="range">
+              <span>Uwaga do fragmentu:</span>
+              <button id="mark-in" class="mini" title="Fragment zaczyna się w tej klatce (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 4v16M10 12h9M15 8l4 4-4 4"/></svg>Początek</button>
+              <button id="mark-out" class="mini" title="Fragment kończy się w tej klatce (O)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 4v16M5 12h9M10 8l4 4-4 4"/></svg>Koniec</button>
+              <span id="rchip" hidden><span class="mono" id="rtxt"></span><button id="mark-clear" title="Usuń zakres (X)" aria-label="Usuń zakres">&times;</button></span>
+            </span>
+            <button id="draw" class="mini" title="Rysuj po kadrze (D)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>Rysuj</button>
+            <span id="tools" hidden>
+              <button data-tool="pen" class="on">Pisak</button><button data-tool="arrow">Strzałka</button><button data-tool="rect">Ramka</button>
+              <button class="sw on" data-color="#ff453a" style="background:#ff453a" aria-label="czerwony"></button>
+              <button class="sw" data-color="#ffd60a" style="background:#ffd60a" aria-label="żółty"></button>
+              <button class="sw" data-color="#32d4ff" style="background:#32d4ff" aria-label="niebieski"></button>
+              <button id="undo-ink" title="Cofnij kreskę">Cofnij</button>
+            </span>
+            <span class="sp"></span>
+            <button id="add" title="Dodaj komentarz (Cmd + Enter)" aria-label="Dodaj komentarz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+          </div>
+        </div></div></div>
+      </div>
+      <div id="bar">
+        <div id="ttip"></div>
+        <div id="lane" aria-label="Pasek uwag" title="Klik: komentarz w tym miejscu. Przeciągnij: komentarz do zakresu."><span class="lh">Kliknij, żeby dodać komentarz, albo przeciągnij, żeby zaznaczyć zakres</span></div>
+        <div id="track" aria-label="Oś czasu" title="Klik albo przeciągnięcie: przewijanie. Shift + przeciągnięcie: zakres uwagi."></div>
+        <div id="transport">
+          <div class="tl"><button id="mute" class="ico" title="Dźwięk (M)" aria-label="Dźwięk"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="mutew" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
+            <span id="tcbox"><span id="tc" class="mono">0:00</span><span id="tcf" class="mono" title="Klatka w tej sekundzie">kl. 00</span><span id="dur" class="mono"></span></span></div>
+          <div class="tm"><button id="back" class="ico" title="Klatka wstecz (strzałka w lewo; z Shift: 1 sekunda)" aria-label="Klatka wstecz"><svg viewBox="0 0 24 24"><path d="M15 5v14L5 12z M17 5h2v14h-2z"/></svg></button>
+            <button id="play" class="ico" title="Odtwórz / pauza (spacja albo klik w obraz)" aria-label="Odtwórz"><svg viewBox="0 0 24 24"><path id="playp" d="M8 5v14l11-7z"/></svg><span id="playt">Odtwórz</span></button>
+            <button id="fwd" class="ico" title="Klatka naprzód (strzałka w prawo; z Shift: 1 sekunda)" aria-label="Klatka naprzód"><svg viewBox="0 0 24 24"><path d="M9 5v14l10-7z M5 5h2v14H5z"/></svg></button></div>
+          <div class="tr"><select id="rate" aria-label="Prędkość odtwarzania" title="Prędkość odtwarzania"><option value="0.5">0,5x</option><option value="1" selected>1x</option><option value="1.5">1,5x</option><option value="2">2x</option></select>
+            <button id="cover" class="ico" aria-label="Okładka" title="Okładka z klatki: wybór warstw (np. bez napisów) i zapis PNG"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM6 7v8l4-4 3 3 2-2 3 3V7z" fill-rule="evenodd"/></svg></button>
+            <button id="dl" class="ico" aria-label="Pobierz mp4" title="Pobierz plik mp4 (oryginał albo mniejszy)"><svg viewBox="0 0 24 24"><path d="M11 4h2v8l3-3 1.4 1.4L12 15.8 6.6 10.4 8 9l3 3zM5 18h14v2H5z"/></svg></button>
+            <button id="fs" class="ico" title="Pełny ekran (F)" aria-label="Pełny ekran"><svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"/></svg></button>
+            <button id="keys" class="ico" title="Skróty klawiszowe" aria-label="Skróty klawiszowe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="fill:none"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg></button>
+            <button id="more" class="ico" title="Więcej: wersja, prędkość, dźwięk, okładka, pobieranie" aria-label="Więcej"><svg viewBox="0 0 24 24"><path d="M5 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg></button>
+            <button id="home" hidden aria-label="Na początek"></button></div>
+        </div>
+      </div>
+      <div id="vhead">
+        <b id="vname"></b><span id="vnote"></span>
+        <select id="ver" aria-label="Wersja" title="Wersja materiału"></select>
+      </div>
+      <div id="covers" hidden>
+        <h2>Propozycje klatek na okładkę <span id="coverstate"></span><button id="coverclose">Zamknij</button></h2>
+        <div id="coverlist"></div>
+      </div>
+    </div>
+  </section>
+  <aside id="side">
+    <div id="stabs" role="tablist"><span class="ind"></span><button id="tab-ttls" role="tab" hidden>Tytuły</button><button id="tab-notes" class="on" role="tab">Uwagi</button><button id="tab-tr" role="tab">Transkrypt</button><button id="tab-desc" role="tab" hidden>Opis</button></div>
+    <div id="ttls"></div>
+    <h2 class="lh2" id="listh">Wszystkie uwagi</h2>
+    <div id="list"></div>
+    <div id="tr" hidden>
+      <h2>Przeciągnij po słowach: wytnij fragment. Dwuklik: wytnij jedno słowo. Klik: skok do słowa. Klik w przekreślone słowo: przywróć.</h2>
+      <button id="srt" aria-haspopup="menu" title="Pobierz transkrypcję z czasami (SRT): tej rolki albo wszystkich"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6.5 8.8 10 12.3l3.5-3.5M4 16.5h12"/></svg><span>Pobierz SRT</span></button>
+      <div id="words"></div>
+    </div>
+    <div id="desc"></div>
+  </aside>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const LS = "vsp-review:";
+let D = null, db = null, dbState = "łączę z bazą...", user = null, myId = null, profs = {}, dls = null;
+const markers = {};                 // id -> marker (db documents markers/<id>)
+let pending = {};                   // markers written while the db was away (this browser only), sent when it answers
+let mat = null, ver = null, chunk = 0, playing = false, wantT = 0;
+let inF = null, outF = null, sel = null;
+let drawOn = false, tool = "pen", color = "#ff453a", strokes = [], cur = null, anchorF = null;
+const vid = $("vid"), ink = $("ink"), ctx = ink.getContext("2d");
+
+function fps() { return D ? D.fps : 25; }
+function pad(n) { return String(n).padStart(2, "0"); }
+function tcOf(f) { const r = Math.round(fps()); f = Math.max(0, Math.round(f)); const fr = f % r, s = Math.floor(f / r); return pad(Math.floor(s / 3600)) + ":" + pad(Math.floor(s / 60) % 60) + ":" + pad(s % 60) + ":" + pad(fr); }
+// on screen: "0:03" (pill, chips) and "00:03:12" (minutes, seconds, frame; hours only when there are any). The db keeps tcOf.
+function tcS(f) { const r = Math.round(fps()); f = Math.max(0, Math.round(f)); const s = Math.floor(f / r), h = Math.floor(s / 3600); return (h ? h + ":" + pad(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ":" + pad(s % 60); }
+function frOf(f) { return pad(Math.max(0, Math.round(f)) % Math.round(fps())); }
+function tcM(f) { return tcS(f) + " kl. " + frOf(f); }
+let hk = "a";   // which of the two files of a reel plays: "a", or "b" = the same reel with its second hook
+let ed = null, hkText = null;   // ed: the field a hook is written in; hkText: a text shown over the picture that is not in any file yet
+const HOOK = /hook|\bkarta\b/i;
+function V() { const v = mat && mat.versions.find(v => v.v === ver); return v && hk === "b" && v.hook_b ? sideB(v) : v; }
+function sideB(v) {   // the second file as a version: its own video and downloads; the cover layers are common, only the board is its own (hook_b.cover)
+  const b = v.hook_b.cover, own = v.cover && v.cover.layers.flatMap(l => !HOOK.test(l.label) ? [l] : b ? [b] : []);
+  return v.asB || (v.asB = Object.assign({}, v, { chunks: v.hook_b.chunks, dl: v.hook_b.dl || [], cover: v.cover && Object.assign({}, v.cover, { layers: own, from: v, bare: !b }) }));
+}
+function vName(v) { return (v.draft ? "Szkic v" : "Wersja ") + v.v; }
+function frames() { const v = V(); return v ? Math.max(1, Math.round(v.dur * fps())) : 1; }
+function nowF() { const v = V(); if (!v || v.gone) return 0; if (seekTo != null) return seekTo; const c = v.chunks[chunk]; return Math.min(frames() - 1, Math.floor((c.t0 + vid.currentTime) * fps() + 1e-4)); }
+
+// ---------- player: one material version, played from one or more files (long materials come in pieces) ----------
+function load(m, v, f) {
+  if (m !== mat && choiceOf(m)) delete seen[m.id];   // a decided reel opens with its chosen title
+  hk = "a"; closeHook();
+  mat = m; ver = v; document.body.classList.toggle("vert", m.h > m.w); $("vname").textContent = m.name; sel = null; inF = outF = null; clearInk();
+  document.documentElement.style.setProperty("--ar", String((m.w || 16) / (m.h || 9)));
+  $("crumbmat").textContent = m.name; $("crumbver").textContent = vName(V());
+  const vv = m.versions.find(x => x.v === v); $("vnote").textContent = vv && vv.note ? vv.note : ""; $("vnote").title = $("vnote").textContent;
+  try { localStorage.setItem(LS + D.job + ":cur", JSON.stringify({ m: m.id, v: v, b: D.built })); } catch (e) {}
+  const gone = V() && V().gone; $("empty").hidden = !gone;
+  if (gone) { setPlay(false); vid.removeAttribute("src"); delete vid.dataset.src; vid.load(); $("empty").textContent = "Wersja v" + v + " nie mieści się już na stronie (limit 256 MB artefaktu). Uwagi do niej zostają na liście obok."; }
+  renderVer(); renderMats(); if (!gone) seekF(f || 0); else tick(0); renderAll();
+}
+function seekF(f) {
+  const v = V(); if (!v || v.gone) return;
+  f = Math.max(0, Math.min(frames() - 1, f));
+  const t = (f + 0.5) / fps();
+  let k = v.chunks.findIndex(c => t >= c.t0 && t < c.t0 + c.dur); if (k < 0) k = v.chunks.length - 1;
+  wantT = t - v.chunks[k].t0; seekTo = f;
+  if (k !== chunk || !vid.src || vid.dataset.src !== v.chunks[k].src) {
+    chunk = k; vid.dataset.src = v.chunks[k].src; vid.src = v.chunks[k].src; vid.load();
+    vid.addEventListener("loadedmetadata", () => { setTime(wantT); if (playing) vid.play().catch(() => {}); }, { once: true });
+  } else if (!vid.seeking) setTime(wantT);   // while a seek runs, the newest target waits for "seeked" (iOS drops seeks fired in a row)
+  tick(f);
+}
+let seekTo = null, primed = false;
+// iOS loads no video data before the first play, so seeks go nowhere: a silent play + pause inside the first touch
+function prime() {
+  if (primed || vid.readyState >= 2 || playing) return; primed = true; const m = vid.muted; vid.muted = true;
+  vid.play().then(() => { if (!playing) vid.pause(); vid.muted = m; setTime(wantT); }).catch(() => { vid.muted = m; });
+}   // frame asked for, shown on the timecode until the video gets there
+function setTime(t) { try { vid.currentTime = t; } catch (e) {} if (!vid.seeking) seekTo = null; }
+vid.addEventListener("seeked", () => { if (Math.abs(vid.currentTime - wantT) > 0.5 / fps()) setTime(wantT); else seekTo = null; });
+function nextChunk() {
+  const v = V(); if (!v || chunk + 1 >= v.chunks.length) { setPlay(false); return; }
+  chunk++; vid.dataset.src = v.chunks[chunk].src; vid.src = v.chunks[chunk].src;
+  vid.addEventListener("loadedmetadata", () => { vid.currentTime = 0; if (playing) vid.play().catch(() => {}); }, { once: true });
+}
+const PLAY = "M8 5v14l11-7z", PAUSE = "M6 5h4v14H6zM14 5h4v14h-4z";
+function playUi() { $("playt").textContent = playing ? "Pauza" : "Odtwórz"; $("play").setAttribute("aria-label", playing ? "Pauza" : "Odtwórz"); $("playp").setAttribute("d", playing ? PAUSE : PLAY); }
+function setPlay(on) {
+  if (on && mat && nowF() >= frames() - 1) seekF(0);   // at the end: play again from the start
+  playing = on; playUi(); if (on) $("hkc").hidden = true; else if (hkText != null) hookSoon(); document.body.classList.toggle("paused", !on);
+  if (on) { clearInk(true); vid.play().catch(() => { playing = false; playUi(); }); } else vid.pause();
+}
+function flash() { const f = $("flash"); $("flashp").setAttribute("d", playing ? PLAY : PAUSE); f.classList.add("show"); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove("show"))); }
+// click on the picture = play / pause (not while drawing; the canvas takes the pointer then)
+// on the picture: tap = play / pause; drag sideways = scrub (the stage's width = 10 s, or the whole material when shorter)
+let sw = null, swiped = 0;
+$("stage").addEventListener("pointerdown", e => { if (!mat || drawOn || e.target.closest("#empty")) return; prime(); sw = { x: e.clientX, y: e.clientY, f: nowF(), id: e.pointerId, on: false }; });
+$("stage").addEventListener("pointermove", e => {
+  if (!sw || e.pointerId !== sw.id) return; const dx = e.clientX - sw.x;
+  if (!sw.on) { if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(e.clientY - sw.y)) return; sw.on = true; if (playing) setPlay(false); try { $("stage").setPointerCapture(e.pointerId); } catch (x) {} }
+  e.preventDefault(); const w = $("stage").clientWidth || 1, span = Math.min(frames(), Math.round(10 * fps()));
+  seekF(Math.round(sw.f + dx / w * span));
+});
+$("stage").addEventListener("pointerup", () => { if (sw && sw.on) swiped = Date.now(); sw = null; });
+$("stage").addEventListener("pointercancel", () => { sw = null; });
+$("stage").addEventListener("click", e => { if (!mat || drawOn || e.target.closest("#empty") || Date.now() - swiped < 400) return; setPlay(!playing); flash(); });
+$("stage").addEventListener("dblclick", e => { if (!drawOn) { e.preventDefault(); toggleFs(); } });
+function toggleFs() { const s = $("stage"); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (s.requestFullscreen) s.requestFullscreen().catch(() => { status("pełny ekran zablokowany w tym widoku"); }); }
+$("fs").onclick = toggleFs; if (!document.fullscreenEnabled) $("fs").hidden = true;
+$("rate").onchange = () => { vid.playbackRate = +$("rate").value; };
+vid.addEventListener("loadedmetadata", () => { vid.playbackRate = +$("rate").value; });
+function setMute(m) { vid.muted = m; $("mutew").setAttribute("d", m ? "M16 9l6 6M22 9l-6 6" : "M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"); $("mute").classList.toggle("on", m); }
+$("mute").onclick = () => setMute(!vid.muted);
+let stT = 0; function status(t) { $("toast").textContent = t || ""; $("toast").classList.toggle("show", !!t); if (t) $("cvmsg").textContent = t; clearTimeout(stT);
+  if (t) stT = setTimeout(() => { $("toast").classList.remove("show"); }, 4000); }
+vid.addEventListener("ended", nextChunk);
+vid.addEventListener("timeupdate", () => { const v = V(); if (v && playing && vid.currentTime >= v.chunks[chunk].dur - 0.01) nextChunk(); });
+function loop() { if (mat) tick(nowF()); requestAnimationFrame(loop); }
+let lastF = -1;
+function tick(f) {
+  if (f === lastF) return; lastF = f;
+  $("tc").textContent = tcS(f); $("tcf").textContent = "kl. " + frOf(f); $("pilltc").textContent = tcS(anchorF ?? f);
+  const head = $("track").querySelector(".head"), pg = $("track").querySelector(".prog"), lh = $("lane").querySelector(".lhd"), pc = (100 * f / frames()) + "%";
+  if (head) head.style.left = pc; if (pg) pg.style.width = pc; if (lh) lh.style.left = pc;
+  if (!$("text").matches(":focus") && !strokes.length) anchorF = null;
+  composerAt();
+  if (!playing) showInkAt(f);
+  followWord(f); showTitle(f); if (hkText != null && !playing) hookSoon();
+}
+
+// ---------- the track: pins (point), bars (range), in/out, playhead ----------
+function inVersion(mk) { return mk.mat === mat.id && mk.v === ver; }
+function renderTrack() {
+  // two rows: the lane above holds notes (pins, ranges, the range being marked), the thin bar below is time
+  const tr = $("track"), ln = $("lane"); tr.textContent = ""; [...ln.querySelectorAll(":scope > :not(.lh)")].forEach(x => x.remove()); if (!mat) return;
+  const n = frames(), pct = f => (100 * f / n) + "%";
+  if (inF != null || outF != null) { const a = inF ?? 0, b = outF ?? n - 1; const io = el("div", "io"); io.style.left = pct(Math.min(a, b)); io.style.width = pct(Math.abs(b - a) + 1); ln.appendChild(io); }
+  let any = false;
+  list().forEach(mk => {
+    const old = !inVersion(mk); if (mk.f >= n) return;   // from a longer version: only in the list, its place is not on this bar
+    any = true;
+    if (mk.f2 != null) { const r = el("div", "rng" + (mk.status === "done" ? " done" : "")); r.style.left = pct(mk.f); r.style.width = pct(Math.min(n - 1, mk.f2) - mk.f + 1); if (old) r.style.opacity = .2; ln.appendChild(r); }
+    const p = el("div", "pin" + (mk.status === "done" ? " done" : "") + (old ? " old" : "") + (sel === mk.id ? " sel" : "") + (fresh === mk.id ? " fresh" : ""));
+    p.style.left = pct(mk.f); p.title = tcS(mk.f) + "  " + (nameOf(mk.by) ? nameOf(mk.by) + ": " : "") + mk.text;
+    p.addEventListener("pointerdown", e => { e.stopPropagation(); pick(mk.id); });
+    ln.appendChild(p);
+  });
+  ln.classList.toggle("has", any || inF != null);
+  const lh = el("div", "lhd"); lh.style.left = pct(nowF()); ln.appendChild(lh);
+  const pg = el("div", "prog"); pg.style.width = pct(nowF()); tr.appendChild(pg);
+  list().filter(inVersion).forEach(mk => { const t = el("div", "tk" + (mk.status === "done" ? " done" : "")); t.style.left = pct(mk.f); tr.appendChild(t); });
+  const h = el("div", "head"); h.style.left = pct(nowF()); tr.appendChild(h);
+}
+function fAt(e) { const r = $("track").getBoundingClientRect(); return Math.max(0, Math.min(frames() - 1, Math.floor((e.clientX - r.left) / r.width * frames()))); }
+function scrub(e) { seekF(fAt(e)); }
+$("track").addEventListener("pointerdown", e => {
+  if (!mat) return; setPlay(false); prime(); const tr = $("track"); tr.setPointerCapture(e.pointerId);
+  const ranging = e.shiftKey; if (ranging) { inF = outF = fAt(e); renderTrack(); composerAt(); openComposer(); }
+  scrub(e); tr.classList.add("drag");
+  const mv = ev => { scrub(ev); if (ranging) { outF = fAt(ev); renderTrack(); composerAt(); } };
+  tr.addEventListener("pointermove", mv); tr.addEventListener("pointerup", () => { tr.removeEventListener("pointermove", mv); tr.classList.remove("drag"); }, { once: true });
+});
+// hover over the time bar or the notes lane: the time under the pointer
+["track", "lane"].forEach(id => {
+  $(id).addEventListener("pointermove", e => { if (!mat || e.pointerType === "touch") return; const r = $("bar").getBoundingClientRect(), f = fAt(e), t = $("ttip");
+    t.textContent = tcM(f); t.style.left = Math.max(30, Math.min(r.width - 30, e.clientX - r.left)) + "px"; t.style.bottom = (id === "lane" ? r.bottom - $("lane").getBoundingClientRect().top + 2 : r.bottom - $("track").getBoundingClientRect().top) + "px"; t.classList.add("show"); });
+  $(id).addEventListener("pointerleave", () => $("ttip").classList.remove("show"));
+});
+
+// lane: click = a note at that frame, drag = a note for the range
+$("lane").addEventListener("pointerdown", e => {
+  if (!mat || e.button > 0 || phone.matches) return; e.preventDefault(); setPlay(false); prime();
+  const ln = $("lane"); ln.setPointerCapture(e.pointerId); const x0 = e.clientX, f0 = fAt(e); let drag = false;
+  const mv = ev => {
+    if (!drag && Math.abs(ev.clientX - x0) < 4) return;
+    drag = true; const f = fAt(ev); inF = Math.min(f0, f); outF = Math.max(f0, f); seekF(f); renderTrack(); composerAt();
+  };
+  const up = () => {
+    ln.removeEventListener("pointermove", mv);
+    if (!drag) { inF = outF = null; seekF(f0); anchorF = f0; renderTrack(); }
+    else seekF(inF);
+    if (document.body.dataset.tab === "tr") setTab("notes");
+    $("text").focus(); composerAt();
+  };
+  ln.addEventListener("pointermove", mv); ln.addEventListener("pointerup", up, { once: true });
+});
+// ---------- drawing on the frame (stored as text: the db takes no arrays in arrays) ----------
+function box() {
+  const s = $("stage").getBoundingClientRect(), vw = vid.videoWidth || (mat && mat.w) || 16, vh = vid.videoHeight || (mat && mat.h) || 9;
+  const k = Math.min(s.width / vw, s.height / vh), w = vw * k, h = vh * k;
+  return { x: (s.width - w) / 2, y: (s.height - h) / 2, w: w, h: h };
+}
+function fitInk() { const b = box(), d = devicePixelRatio || 1; Object.assign(ink.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" }); ink.width = Math.round(b.w * d); ink.height = Math.round(b.h * d); [$("ttl"), $("hkc")].forEach(x => Object.assign(x.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" })); redraw(); }
+new ResizeObserver(fitInk).observe($("stage")); vid.addEventListener("loadedmetadata", fitInk);
+let shownInk = null;
+function enc(list) { return list.map(s => s.t + s.c + ":" + s.p.map(p => Math.round(p[0] * 1000) + "," + Math.round(p[1] * 1000)).join(" ")).join("|"); }
+function dec(str) { return (str || "").split("|").filter(Boolean).map(s => { const i = s.indexOf(":"); return { t: s[0], c: s.slice(1, i), p: s.slice(i + 1).split(" ").map(q => q.split(",").map(n => +n / 1000)) }; }); }
+function paint(list) {
+  const W = ink.width, H = ink.height, lw = Math.max(3, W / 160);
+  list.forEach(s => {
+    ctx.strokeStyle = s.c; ctx.lineWidth = lw; ctx.lineCap = ctx.lineJoin = "round"; ctx.beginPath();
+    const P = s.p.map(p => [p[0] * W, p[1] * H]); if (!P.length) return;
+    if (s.t === "r" && P.length > 1) { ctx.strokeRect(P[0][0], P[0][1], P[1][0] - P[0][0], P[1][1] - P[0][1]); return; }
+    ctx.moveTo(P[0][0], P[0][1]); P.forEach(p => ctx.lineTo(p[0], p[1])); ctx.stroke();
+    if (s.t === "a" && P.length > 1) { const a = P[P.length - 2], b = P[P.length - 1], ang = Math.atan2(b[1] - a[1], b[0] - a[0]), L = lw * 5;
+      ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(b[0] - L * Math.cos(ang - .5), b[1] - L * Math.sin(ang - .5)); ctx.moveTo(b[0], b[1]); ctx.lineTo(b[0] - L * Math.cos(ang + .5), b[1] - L * Math.sin(ang + .5)); ctx.stroke(); }
+  });
+}
+function redraw() { ctx.clearRect(0, 0, ink.width, ink.height); if (shownInk) paint(dec(shownInk)); paint(strokes.concat(cur ? [cur] : [])); }
+function clearInk(keepDraft) { shownInk = null; if (!keepDraft) { strokes = []; cur = null; } redraw(); }
+function showInkAt(f) {
+  const mk = sel && markers[sel]; const want = mk && mk.draw && inVersion(mk) && (mk.f2 != null ? f >= mk.f && f <= mk.f2 : f === mk.f) ? mk.draw : null;
+  if (want !== shownInk) { shownInk = want; redraw(); }
+}
+function pt(e) { const r = ink.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; }
+ink.addEventListener("pointerdown", e => { if (!drawOn) return; setPlay(false); if (anchorF == null) anchorF = nowF(); ink.setPointerCapture(e.pointerId); cur = { t: tool === "pen" ? "p" : tool === "arrow" ? "a" : "r", c: color, p: [pt(e)] }; redraw(); });
+ink.addEventListener("pointermove", e => { if (!cur) return; const p = pt(e); if (cur.t === "p") cur.p.push(p); else cur.p[1] = p; redraw(); });
+ink.addEventListener("pointerup", () => { if (cur && cur.p.length > 1) strokes.push(cur); cur = null; redraw(); composerAt(); });
+function setDraw(on) { drawOn = on; $("draw").classList.toggle("on", on); $("tools").hidden = !on; ink.classList.toggle("drawing", on); $("stage").classList.toggle("drawing", on); ink.style.pointerEvents = on ? "auto" : "none"; if (on) { setPlay(false); openComposer(); } else closeSoon(); }
+setDraw(false);
+$("draw").onclick = () => setDraw(!drawOn);
+document.querySelectorAll("[data-tool]").forEach(b => b.onclick = () => { tool = b.dataset.tool; document.querySelectorAll("[data-tool]").forEach(x => x.classList.toggle("on", x === b)); });
+document.querySelectorAll("[data-color]").forEach(b => b.onclick = () => { color = b.dataset.color; document.querySelectorAll("[data-color]").forEach(x => x.classList.toggle("on", x === b)); });
+$("undo-ink").onclick = () => { strokes.pop(); redraw(); composerAt(); };
+
+// ---------- composer ----------
+function span() { if (inF == null && outF == null) return null; const n = frames(); const a = inF ?? 0, b = outF ?? n - 1; return [Math.min(a, b), Math.max(a, b)]; }
+function composerAt() {
+  if (!mat) return; const s = span(), f = anchorF ?? nowF();
+  $("atc").textContent = s ? tcS(s[0]) + " - " + tcS(s[1]) : tcM(f);
+  $("at").title = s ? "Komentarz do fragmentu" : "Komentarz przy tej klatce (" + tcOf(f) + ")";
+  $("rchip").hidden = !s; if (s) $("rtxt").textContent = ((s[1] - s[0] + 1) / fps()).toFixed(1).replace(".", ",") + " s";
+  $("pilltc").textContent = tcS(s ? s[0] : f);
+  const lbl = strokes.length ? "Dodaj komentarz z rysunkiem" : "Dodaj komentarz"; $("add").title = lbl + " (Cmd + Enter)"; $("add").setAttribute("aria-label", lbl);
+  $("add").classList.toggle("ready", !!($("text").value.trim() || strokes.length));
+}
+// the composer: a pill under the picture that grows into a card; it folds back when it is empty and loses focus
+let cT = 0;
+function openComposer() { const c = $("composer"); if (c.classList.contains("open")) return; c.classList.add("open"); clearTimeout(cT); cT = setTimeout(() => c.classList.add("done"), 460); }
+function closeComposer() { clearTimeout(cT); $("composer").classList.remove("open", "done"); }
+function closeSoon() { setTimeout(() => { const c = $("composer"); if (c.contains(document.activeElement) || drawOn || $("text").value.trim() || strokes.length || inF != null || outF != null) return; anchorF = null; closeComposer(); composerAt(); }, 120); }
+$("cpill").onclick = () => { openComposer(); $("text").focus(); };
+$("composer").addEventListener("focusout", closeSoon);
+function grow() { const t = $("text"); t.style.height = "auto"; t.style.height = Math.min(220, t.scrollHeight) + "px"; }
+$("text").addEventListener("input", () => { grow(); composerAt(); });
+$("text").addEventListener("focus", () => { openComposer(); if (playing) setPlay(false); if (anchorF == null) anchorF = nowF(); composerAt(); });
+$("text").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); add(); }
+  if (e.key === "Escape") { if (!$("text").value.trim() && !strokes.length) { inF = outF = null; setDraw(false); renderTrack(); } $("text").blur(); closeSoon(); } });
+$("add").onclick = add;
+function add() {
+  const text = $("text").value.trim(); if (!mat || (!text && !strokes.length)) { $("text").focus(); return; }
+  const s = span(), f = s ? s[0] : (anchorF ?? nowF());
+  const id = "k" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const mk = { id: id, mat: mat.id, name: mat.name, v: ver, f: f, f2: s ? s[1] : null, t: +(f / fps()).toFixed(3), t2: s ? +(s[1] / fps()).toFixed(3) : null,
+    tc: tcOf(f), tc2: s ? tcOf(s[1]) : null, text: text, draw: enc(strokes), status: "open", sent: false, reply: "", by: myId, created: new Date().toISOString() };
+  if (hk === "b") mk.hook = "B";
+  markers[id] = mk; save(mk);
+  $("text").value = ""; grow(); inF = outF = null; anchorF = null; strokes = []; sel = id; setFresh(id); setDraw(false); lastF = -1; tick(nowF()); redraw(); renderAll(); $("text").blur(); closeComposer();
+  setTab("notes"); const c = document.querySelector('.c[data-id="' + id + '"]'); if (c) c.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  status("Komentarz dodany przy " + tcS(f));
+}
+// a note just added: its dot drops onto the bar and its card slides into the list (once, not on every redraw)
+let fresh = null, freshT = 0;
+function setFresh(id) { fresh = id; clearTimeout(freshT); freshT = setTimeout(() => { fresh = null; }, 1600); }
+function save(mk) {
+  if (db) db.doc("markers/" + mk.id).set(mk).then(() => { delete pending[mk.id]; keepPending(); }).catch(e => { pending[mk.id] = mk; keepPending(); dbMsg("błąd zapisu: " + (e && (e.code || e.message) || "?"), "err"); });
+  else { pending[mk.id] = mk; keepPending(); }
+}
+function remove(id) { delete markers[id]; delete pending[id]; keepPending(); if (db) db.doc("markers/" + id).delete().catch(() => {}); if (sel === id) sel = null; renderAll(); }
+let undoT = 0, undoFn = null;
+function undo(text, fn) { $("undot").textContent = text; undoFn = fn; $("undo").classList.add("show"); clearTimeout(undoT);
+  undoT = setTimeout(() => { $("undo").classList.remove("show"); undoFn = null; }, 7000); }
+$("undob").onclick = () => { const f = undoFn; undoFn = null; clearTimeout(undoT); $("undo").classList.remove("show"); if (f) f(); };
+function keepPending() { try { localStorage.setItem(LS + D.job + ":pending", JSON.stringify(pending)); } catch (e) {} }
+
+// ---------- lists ----------
+function list() { return Object.values(markers).filter(m => mat && m.mat === mat.id).sort((a, b) => a.f - b.f || a.created.localeCompare(b.created)); }
+function pick(id) {
+  const mk = markers[id]; if (!mk) return; sel = id; setPlay(false);
+  if (mk.mat !== mat.id) { const m = D.materials.find(x => x.id === mk.mat); if (m) { load(m, m.versions.some(v => v.v === mk.v) ? mk.v : m.versions[m.versions.length - 1].v, mk.f); sel = id; } }
+  else seekF(mk.f);
+  lastF = -1; tick(nowF()); renderAll();
+  const c = document.querySelector('.c[data-id="' + id + '"]'); if (c) c.scrollIntoView({ block: "nearest" });
+}
+function card(mk, n) {
+  const c = el("div", "c" + (mk.status === "done" ? " done" : "") + (sel === mk.id ? " sel" : "") + (inVersion(mk) ? "" : " old")); c.dataset.id = mk.id;
+  if (fresh === mk.id) c.classList.add("fresh");
+  // who and when; then the time chip, number, version and state; then the text and Claude's answer
+  const top = el("div", "top"), who = el("span", "who"); who.dataset.uid = mk.by || ""; top.appendChild(who); paintWho(who);
+  top.appendChild(el("span", "ago", ago(mk.created))); c.appendChild(top);
+  const l2 = el("div", "line2"), tcc = el("span", "tcc mono");
+  tcc.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm1 4.5V12l3.5 2.1-.9 1.5L11 13V7.5z"/></svg>';
+  tcc.appendChild(document.createTextNode(tcS(mk.f) + (mk.f2 != null ? " - " + tcS(mk.f2) : ""))); tcc.title = mk.tc + (mk.tc2 ? " - " + mk.tc2 : "");
+  l2.append(el("span", "n", "#" + n), tcc);
+  if (!inVersion(mk)) l2.appendChild(el("span", "tag", "v" + mk.v));
+  if (mk.hook) l2.appendChild(el("span", "tag", "hook " + mk.hook));
+  if (mk.draw) l2.appendChild(el("span", "tag", "rysunek"));
+  if (mk.kind === "cut") l2.appendChild(el("span", "tag", "wycięcie"));
+  l2.appendChild(mk.status === "done" ? el("span", "st ok", "zrobione" + (mk.done_v ? " w v" + mk.done_v : "")) : working(mk) ? el("span", "st work", "agent poprawia") : mk.sent ? el("span", "st sent", "wysłane do AI") : el("span", "st", "otwarta"));
+  c.appendChild(l2);
+  if (mk.text) c.appendChild(el("div", "txt", mk.text));
+  if (mk.reply) { const r = el("div", "reply"); r.appendChild(el("b", null, "Claude (montaż)")); r.appendChild(document.createTextNode(mk.reply)); c.appendChild(r); }
+  const acts = el("div", "acts");
+  const ico = (d, t, cls, title, fn) => { const b = el("button", cls); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    if (t) b.appendChild(document.createTextNode(t)); else b.setAttribute("aria-label", title); b.title = title; b.onclick = e => { e.stopPropagation(); fn(); }; return b; };
+  const done = mk.status === "done";
+  acts.append(ico(done ? "M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" : "M5 12.5l4.5 4.5L19 7", done ? "Otwórz ponownie" : "Zrobione", done ? "main" : "main ok",
+    done ? "Wróć do listy otwartych uwag" : "Oznacz jako zrobione", () => { mk.status = done ? "open" : "done"; if (mk.status === "open") mk.sent = false; save(mk); renderAll(); }));
+  if (mk.kind === "cut") acts.append(ico("M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4", "Przywróć słowa", null, "Słowa wracają do transkryptu, uwaga znika", () => {
+    remove(mk.id); undo("Przywrócono " + (mk.words || []).length + " sł.", () => { markers[mk.id] = mk; save(mk); renderAll(); }); }));
+  acts.append(el("span", "sp"));
+  if (mk.kind !== "cut") acts.append(ico("M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4", "", "ib", "Edytuj uwagę", () => edit(mk, c)));
+  acts.append(ico("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6", "", "ib del", "Usuń uwagę (można cofnąć)", () => {
+    remove(mk.id); undo("Uwaga #" + n + " usunięta", () => { markers[mk.id] = mk; save(mk); renderAll(); }); }));
+  c.appendChild(acts);
+  c.onclick = () => pick(mk.id);
+  return c;
+}
+// phone, vertical reel: shrink the sticky preview once the page scrolls under it
+(() => { let on = false; const ph = matchMedia("(max-width:760px)"); const f = () => { const m = ph.matches && document.body.classList.contains("vert") && (on ? scrollY > 8 : scrollY > 60); if (m !== on) { on = m; document.body.classList.toggle("mini", m); } };
+  addEventListener("scroll", f, { passive: true }); ph.addEventListener("change", f); })();
+// ---------- resizable panels ----------
+const LAY = "vsp-review:layout";
+function layout(save) {
+  let L = {}; try { L = JSON.parse(localStorage.getItem(LAY) || "{}"); } catch (e) {}
+  if (save) { Object.assign(L, save); Object.keys(L).forEach(k => L[k] == null && delete L[k]); try { localStorage.setItem(LAY, JSON.stringify(L)); } catch (e) {} }
+  const r = document.documentElement.style;
+  ["wm", "ws", "hs"].forEach(k => L[k] ? r.setProperty("--" + k, L[k] + "px") : r.removeProperty("--" + k));
+}
+layout();
+document.querySelectorAll(".rz").forEach(h => {
+  const stop = e => e.stopPropagation();
+  h.addEventListener("click", stop);
+  h.addEventListener("dblclick", e => { e.stopPropagation(); const k = h.dataset.k === "h" ? "hs" : h.dataset.k; layout({ [k]: null }); fitInk(); });
+  h.addEventListener("pointerdown", e => {
+    e.stopPropagation(); e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add("on");
+    document.body.classList.add("rzing", h.classList.contains("col") ? "col" : "row");
+    const k0 = h.dataset.k, k = k0 === "h" ? "hs" : k0;
+    const main = document.querySelector("main").getBoundingClientRect(), st = $("stage").getBoundingClientRect();
+    const clamp = (v, a, b) => Math.round(Math.max(a, Math.min(b, v)));
+    const move = ev => {
+      let v;
+      if (k === "wm") v = clamp(ev.clientX - main.left, 160, 480);
+      else if (k === "ws") v = clamp(main.right - ev.clientX, 280, Math.min(720, main.width - 640));
+      else v = clamp(ev.clientY - st.top, 180, innerHeight - st.top - 140);
+      layout({ [k]: v }); fitInk();
+    };
+    const up = () => { h.classList.remove("on"); document.body.classList.remove("rzing", "col", "row"); h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up); };
+    h.addEventListener("pointermove", move); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+  });
+});
+// ---------- authors: the db keeps only the user id (by); names are resolved for each viewer when drawn ----------
+let wantIds = new Set(), resolving = false;
+function paintWho(w) {
+  const id = w.dataset.uid; w.textContent = "";
+  if (!id) { w.append(el("span", "av", "?"), el("span", null, "autor nieznany")); return; }
+  const p = profs[id];
+  if (p) { const img = el("img"); img.src = p.avatarUrl; img.alt = ""; img.onerror = () => img.replaceWith(el("span", "av", initials(p.name))); w.append(img, el("b", null, p.name || "ktoś z zespołu")); return; }
+  w.append(el("span", "av", ""), el("span", null, "...")); wantIds.add(id); resolveSoon();
+}
+function resolveSoon() {
+  if (!user || resolving || !wantIds.size) return; resolving = true;
+  const ids = [...wantIds]; wantIds = new Set();
+  user.profiles(ids).then(ps => { Object.assign(profs, ps); }).finally(() => {
+    resolving = false; document.querySelectorAll(".who[data-uid]").forEach(w => { if (w.dataset.uid && profs[w.dataset.uid]) paintWho(w); }); if (mat) renderAcc(); resolveSoon();
+  });
+}
+function initials(n) { return String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join("") || "?"; }
+function nameOf(id) { return (id && profs[id] && profs[id].name) || ""; }
+function ago(iso) {
+  if (!iso) return ""; const d = new Date(iso), s = (Date.now() - d) / 1000;
+  if (s < 60) return "przed chwilą"; if (s < 3600) return Math.floor(s / 60) + " min temu"; if (s < 86400) return Math.floor(s / 3600) + " godz. temu";
+  return d.toLocaleDateString("pl-PL", { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+}
+function edit(mk, c) {
+  const t = el("textarea"); t.value = mk.text; const ok = el("button", "primary", "Zapisz"); const row = el("div", "row"); row.appendChild(ok);
+  c.querySelector(".txt") ? c.querySelector(".txt").replaceWith(t) : c.insertBefore(t, c.children[1]); c.insertBefore(row, t.nextSibling); t.focus();
+  t.onclick = e => e.stopPropagation();
+  ok.onclick = e => { e.stopPropagation(); mk.text = t.value.trim(); if (mk.status !== "done") mk.sent = false; save(mk); renderAll(); };
+}
+// what vsp check found in this reel (v.check), one small red note above the comments; a click jumps to the place
+function aiNote() {
+  const v = V(), hits = (v && v.check) || []; if (!hits.length) return null;
+  const n = el("div", "ai"); n.appendChild(el("b", null, "Claude zauważył"));
+  hits.forEach(h => {
+    const r = el(h.at == null ? "p" : "button"); if (h.at != null) { r.appendChild(el("span", "mono", tcS(h.at * fps()))); r.onclick = () => { setPlay(false); seekF(Math.min(frames() - 1, Math.round(h.at * fps()))); }; }
+    r.appendChild(el("span", null, h.x)); n.appendChild(r);
+  });
+  return n;
+}
+function renderList() {
+  const box = $("list"); box.textContent = ""; if (!mat) return;
+  const ai = aiNote(); if (ai) box.appendChild(ai);
+  const all = list(), here = all.filter(inVersion), older = all.filter(m => !inVersion(m));
+  if (!here.length) { const n = el("div", "none"); n.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4A1.5 1.5 0 0 1 4 14.5z"/></svg>';
+    n.appendChild(document.createTextNode("Brak uwag w tej wersji. Zatrzymaj obraz w miejscu, które nie gra, i kliknij \"Dodaj komentarz\" pod filmem.")); box.appendChild(n); }
+  here.forEach((mk, i) => box.appendChild(card(mk, i + 1)));
+  if (older.length) { const d = el("details", "oldv"); d.open = true; d.appendChild(el("summary", null, "Z innych wersji (" + older.length + ", zrobione " + older.filter(m => m.status === "done").length + ")")); older.forEach((mk, i) => d.appendChild(card(mk, i + 1))); box.appendChild(d); }
+}
+function acceptedOf(m) { const v = m.versions[m.versions.length - 1]; return v.draft ? null : acceptOf(m, v.v); }   // the newest version counts: a new one waits for its own accept
+function pubTick(t, title) { const k = accTick(); k.classList.add("pub"); k.textContent = t; k.title = title; k.setAttribute("aria-label", title); return k; }
+function accTick() { const t = el("span", "tick", "\u2713"); t.title = "Zaakceptowana"; t.setAttribute("role", "img"); t.setAttribute("aria-label", "Zaakceptowana"); return t; }
+function renderMats() {
+  const box = $("matlist"); box.textContent = "";
+  const fin = D.materials.filter(m => !m.versions[m.versions.length - 1].draft), nAcc = fin.filter(acceptedOf).length;
+  $("accn").textContent = fin.length ? "akcept: " + nAcc + " z " + fin.length : "";
+  const nPub = fin.filter(m => pubState(m).all).length; $("pubn").textContent = nPub ? "opublikowane: " + nPub + " z " + fin.length : "";
+  D.materials.forEach(m => {
+    const pb = pubState(m), b = el("button", "mat" + (pb.all ? " pub" : "") + (mat && m.id === mat.id ? " cur" : "") + (rejected(m) ? " no" : "")); const last = m.versions[m.versions.length - 1];
+    const tb = thumbBox(m, last), ac = acceptedOf(m); if (ac) tb.appendChild(accTick()); b.appendChild(tb); const mi = el("span", "mi"); mi.appendChild(el("b", null, m.name)); b.title = m.name;
+    const s = el("span", "s", (last.draft ? "szkic v" : "v") + last.v + (last.draft || pb.on.length ? "" : " · " + m.versions.length + (m.versions.length > 1 ? " wersje" : " wersja")));
+    if (last.draft) { const c = choiceOf(m); if (c && c.keep != null) s.appendChild(el("span", "tag " + (c.keep ? "won" : "no"), !c.keep ? "odrzucona" : c.title != null ? "tytuł " + (c.title + 1) : "zostaje")); }
+    const open = Object.values(markers).filter(x => x.mat === m.id && x.status !== "done").length, done = Object.values(markers).filter(x => x.mat === m.id && x.status === "done").length;
+    if (pb.on.length) s.appendChild(el("span", "tag pub", "opublikowana" + (pb.all ? "" : " " + pb.on.join("").toUpperCase())));   // the last step says it all: the accept stays as the tick
+    else if (ac) s.appendChild(el("span", "tag ok", (finalOf(ac) || {}).state === "ready" ? "na Dysku" : "akcept"));
+    if (liveB(m, last)) { const t = el("span", "ab"); pb.sides.forEach(x => t.appendChild(el("i", pb.on.includes(x) ? "pub" : "", x.toUpperCase()))); t.title = "Dwa pliki: ta sama rolka z dwoma hookami" + (pb.on.length ? ". Opublikowane: " + pb.on.join(" i ").toUpperCase() : ""); tb.appendChild(t); }
+    if (open) s.appendChild(el("span", "badge", String(open))); else if (done) s.appendChild(el("span", "badge done", String(done)));
+    mi.appendChild(s); b.appendChild(mi); b.onclick = () => load(m, last.v, 0); box.appendChild(b);
+  });
+  // versions of the material on screen, the newest first (as in v2.video)
+  const vb = $("vlist"); vb.textContent = ""; $("vlh").hidden = !mat;
+  if (mat) mat.versions.slice().reverse().forEach((v, i) => {
+    const b = el("button", "mat" + (v.v === ver ? " cur" : "")); b.appendChild(thumbBox(mat, v));
+    const mi = el("span", "mi"), t = el("b", null, v.note || vName(v)); t.title = v.note || ""; mi.appendChild(t);
+    const s = el("span", "s", "v" + v.v + (v.created ? " · " + ago(String(v.created).replace(" ", "T")) : "")); if (!i) s.appendChild(el("span", "tag new", "najnowsza")); if (v.gone) s.appendChild(el("span", "tag", "bez podglądu"));
+    mi.appendChild(s); b.appendChild(mi); const m0 = mat; b.onclick = () => load(m0, v.v, nowF()); vb.appendChild(b);
+  });
+  // phone: the same list as chips above the picture
+  const ch = $("mchips"); ch.textContent = "";
+  if (fin.length) { const n = el("span", "n"); n.appendChild(accTick()); n.appendChild(document.createTextNode(nAcc + " z " + fin.length)); n.title = "Zaakceptowane"; ch.appendChild(n); }
+  D.materials.forEach(m => {
+    const last = m.versions[m.versions.length - 1], cur = mat && m.id === mat.id;
+    const b = el("button", (cur ? "cur" : "") + (rejected(m) ? " no" : "")), c = last.draft && choiceOf(m); const pb = pubState(m), ac = acceptedOf(m); if (ac) b.classList.add("acc"); if (pb.all) b.classList.add("pub");
+    if (pb.on.length) b.appendChild(pb.all ? pubTick("\u2713", "Opublikowana") : pubTick(pb.on.join("").toUpperCase(), "Opublikowany plik " + pb.on.join("").toUpperCase())); else if (ac) b.appendChild(accTick()); b.appendChild(el("span", "nm", m.name)); if (c && c.keep) b.appendChild(el("span", "badge done", "\u2713")); b.title = m.name; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", cur ? "true" : "false");
+    const open = Object.values(markers).filter(x => x.mat === m.id && x.status !== "done").length;
+    if (open) b.appendChild(el("span", "badge", String(open)));
+    b.onclick = () => load(m, last.v, 0); ch.appendChild(b);
+    if (cur) requestAnimationFrame(() => b.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  });
+}
+// phone: notes / transcript tabs under the player
+const TABS = ["ttls", "notes", "tr", "desc"], wide = matchMedia("(min-width:1001px)");
+function setTab(t) {
+  document.body.dataset.tab = t; document.body.classList.toggle("hooking", !!ed && t === "ttls"); TABS.forEach(x => { $("tab-" + x).classList.toggle("on", x === t); $("tab-" + x).setAttribute("aria-selected", x === t); });
+  const shown = TABS.filter(x => !$("tab-" + x).hidden); $("stabs").style.setProperty("--tabs", shown.length); $("stabs").style.setProperty("--tab", Math.max(0, shown.indexOf(t)));
+}
+new ResizeObserver(() => document.documentElement.style.setProperty("--ph", $("player").offsetHeight + "px")).observe($("player"));
+$("tab-ttls").onclick = () => setTab("ttls"); $("tab-notes").onclick = () => setTab("notes"); $("tab-tr").onclick = () => setTab("tr"); $("tab-desc").onclick = () => setTab("desc"); setTab("notes");
+// desktop: the notes panel can be folded away for a bigger picture (kept in this browser)
+function sidePanel(on) { document.body.classList.toggle("noside", !on); $("panelbtn").classList.toggle("on", !on); try { localStorage.setItem(LS + "noside", on ? "" : "1"); } catch (e) {} setTimeout(fitInk, 380); }
+$("panelbtn").onclick = () => sidePanel(document.body.classList.contains("noside"));
+try { if (localStorage.getItem(LS + "noside")) sidePanel(false); } catch (e) {}
+function tabLabels() {
+  const n = mat ? list().filter(inVersion).length : 0; $("tab-notes").textContent = "Uwagi"; if (n) $("tab-notes").appendChild(el("span", "cnt", String(n)));
+  const hasTr = words().length > 0; $("tab-tr").hidden = !hasTr; $("tab-desc").hidden = !descs().length;
+  const v = V(), pk = !!(v && v.draft && !v.gone), t0 = $("tab-ttls"), was = t0.hidden || !t0.dataset.draft; t0.hidden = !pk && !finished(); t0.dataset.draft = pk ? "1" : "";
+  t0.textContent = !pk ? (hookable() ? "Hook" : "Publikacja") : v.titles ? "Tytuły" : "Szkic"; if (!pk && liveB(mat, v)) t0.appendChild(el("span", "cnt", "2")); if (pk && was) setTab("ttls");   // a draft opens with its titles
+  const cur = document.body.dataset.tab; setTab($("tab-" + cur).hidden ? "notes" : cur);
+  const open = mat ? list().filter(m => inVersion(m) && m.status !== "done").length : 0; $("listh").textContent = n ? "Uwagi w tej wersji: " + n + (open !== n ? ", otwarte " + open : "") : "Uwagi";
+}
+// phone: what does not fit in the control row
+$("keys").onclick = () => openMenu($("keys").getBoundingClientRect(), ["Spacja albo klik w obraz: odtwarzanie", "Strzałki: klatka, z Shift: sekunda", "Przeciągnięcie po obrazie: przewijanie", "C: komentarz, D: rysowanie", "I, O: początek i koniec zakresu", "M: dźwięk, F: pełny ekran"].concat(titles().length ? ["1, 2, 3: tytuł na obrazie"] : liveB(mat, V()) ? ["1, 2: hook A albo B"] : []).map(h => ({ h: h })));
+$("more").onclick = () => {
+  const v = V(), items = [{ h: mat ? mat.name : "" }];
+  if (mat && mat.versions.length > 1) items.push({ t: "Wersja", s: "v" + ver + (v && v.note ? " · " + v.note.slice(0, 28) : ""), f: () => {
+    openMenu($("more").getBoundingClientRect(), [{ h: "Wersja" }].concat(mat.versions.slice().reverse().map(x => ({ t: "v" + x.v + (x.v === ver ? "  (teraz)" : "") + (x.gone ? " bez podglądu" : ""), s: (x.note || "").slice(0, 40), f: () => load(mat, x.v, nowF()) }))));
+  } });
+  const r = +$("rate").value, next = { 0.5: 1, 1: 1.5, 1.5: 2, 2: 0.5 }[r];
+  items.push({ t: "Prędkość", s: String(r).replace(".", ",") + "x, dotknij: " + String(next).replace(".", ",") + "x", f: () => { $("rate").value = String(next); vid.playbackRate = next; } });
+  items.push({ t: vid.muted ? "Włącz dźwięk" : "Wycisz", f: () => setMute(!vid.muted) });
+  items.push({ t: "Okładka z tej klatki", s: tcOf(nowF()) + ", wybór warstw", f: () => openCover(nowF()) });
+  if (sampler) items.push({ t: "Okładka: zaproponuj klatki (AI)", f: suggestCovers });
+  if (dls) items.push({ t: "Pobierz mp4", s: (v && v.dl ? v.dl.length + " jakości" : "tylko najnowsza wersja"), f: () => $("dl").onclick() });
+  if (document.fullscreenEnabled) items.push({ t: "Pełny ekran", f: toggleFs });
+  else if (vid.webkitEnterFullscreen) items.push({ t: "Pełny ekran (samo wideo)", f: () => { try { vid.webkitEnterFullscreen(); } catch (e) {} } });
+  openMenu($("more").getBoundingClientRect(), items);
+};
+// ---------- thumbnails: one frame of each material / version, grabbed one at a time in the background (not on a phone) ----------
+const thumbs = {}, thWant = new Set(); let thq = [], thBusy = false;
+function thumbBox(m, v) {
+  const box = el("span", "th"), img = el("img"), key = m.id + ":" + v.v; img.alt = ""; img.dataset.th = key; box.appendChild(img);
+  box.appendChild(el("span", "d", tcS(Math.round(v.dur * fps()))));
+  if (thumbs[key]) { img.src = thumbs[key]; img.classList.add("on"); }
+  else if (!v.gone && v.chunks && v.chunks.length && !phone.matches && !thWant.has(key)) { thWant.add(key); thq.push({ key: key, c: v.chunks[0] }); setTimeout(pumpThumbs, 400); }
+  return box;
+}
+function pumpThumbs() {
+  if (thBusy || !thq.length) return; const j = thq.shift(); thBusy = true;
+  grab(j.c.src, Math.min(2, j.c.dur / 3), 200, "image/jpeg").then(b => { thumbs[j.key] = URL.createObjectURL(b);
+    document.querySelectorAll('img[data-th="' + j.key + '"]').forEach(i => { i.src = thumbs[j.key]; requestAnimationFrame(() => i.classList.add("on")); });
+  }).catch(() => {}).finally(() => { thBusy = false; setTimeout(pumpThumbs, 60); });
+}
+function renderVer() {
+  const s = $("ver"); s.textContent = "";
+  mat.versions.forEach(v => { const o = el("option", null, vName(v) + (v.gone ? " (bez podglądu)" : "")); o.title = v.note || ""; o.value = v.v; o.selected = v.v === ver; s.appendChild(o); });
+  $("dur").textContent = "/ " + tcS(frames());
+}
+$("ver").onchange = () => load(mat, +$("ver").value, nowF());
+function renderAll() { renderTrack(); renderList(); renderMats(); composerAt(); renderWords(); renderDesc(); tabLabels(); renderPick(); renderAcc(); }
+
+// ---------- transport and keys ----------
+$("play").onclick = () => setPlay(!playing);
+$("home").onclick = () => { setPlay(false); seekF(0); };
+$("back").onclick = e => { setPlay(false); seekF(nowF() - (e.shiftKey ? Math.round(fps()) : 1)); };
+$("fwd").onclick = e => { setPlay(false); seekF(nowF() + (e.shiftKey ? Math.round(fps()) : 1)); };
+$("mark-in").onclick = () => { inF = nowF(); renderTrack(); composerAt(); };
+$("mark-out").onclick = () => { outF = nowF(); renderTrack(); composerAt(); };
+$("mark-clear").onclick = () => { inF = outF = null; renderTrack(); composerAt(); };
+document.addEventListener("keydown", e => {
+  if (cv.open) {   // the cover window takes the keys
+    if (e.key === "Escape") closeCover(); else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); stepCover((e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? Math.round(fps()) : 1)); }
+    else if (e.key === "Tab") { const f = [...$("cvw").querySelectorAll("button,input:not(:disabled)")], i = f.indexOf(document.activeElement); if (i < 0 || (e.shiftKey ? i === 0 : i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } }
+    return;
+  }
+  if (!mat || e.metaKey || e.ctrlKey || e.altKey || e.target.matches("textarea,input,select")) return;
+  const k = e.key.toLowerCase();
+  if (k === " " || k === "k") { e.preventDefault(); setPlay(!playing); }
+  else if (k === "arrowleft" || k === "arrowright") { e.preventDefault(); setPlay(false); seekF(nowF() + (k === "arrowleft" ? -1 : 1) * (e.shiftKey ? Math.round(fps()) : 1)); }
+  else if (titles().length && +k >= 1 && +k <= titles().length) seeTitle(+k - 1);
+  else if ((k === "1" || k === "2") && liveB(mat, V())) playHook(k === "1" ? "a" : "b");
+  else if (k === "i") $("mark-in").click(); else if (k === "o") $("mark-out").click(); else if (k === "x") $("mark-clear").click();
+  else if (k === "c") { e.preventDefault(); $("text").focus(); } else if (k === "d") setDraw(!drawOn);
+  else if (k === "m") setMute(!vid.muted); else if (k === "f") toggleFs();
+  else if (k === "home") { setPlay(false); seekF(0); } else if (k === "end") { setPlay(false); seekF(frames() - 1); }
+});
+
+const phone = matchMedia("(max-width:760px)");
+[phone, wide].forEach(q => q.addEventListener("change", () => { if (mat) renderAll(); }));
+
+// ---------- accept of a finished material (db: accepts/<material>), the agent answers in finals/<id>: render, upload, ready, fail ----------
+let accepts = {}, accPend = {}, finals = [], accThread = null, accBusy = false, accWhy = "", canSend = false;
+// One flow in one place: the version is
+// accepted by the button, by the title accepted on its draft, or because its file is already on the way to Drive (an accept given in the chat)
+function acceptOf(m, v) {
+  const a = m && accepts[m.id]; if (a && a.v === v && a.name === m.name) return a; if (!m || (m.versions.find(x => x.v === v) || {}).draft) return null;
+  const p = pickedFor(m, v); if (p) return { mat: m.id, name: m.name, v: v, at: p.at, by: p.by, sent: true, auto: true };
+  return finals.some(f => f.mat === m.id && f.v === v) ? { mat: m.id, name: m.name, v: v, at: "", by: null, who: "", sent: true, auto: true } : null;
+}
+function pickedFor(m, v) {   // the first finished version after the draft; open notes on the draft: it was changed since, so it waits for its own accept
+  const d = draftV(m), c = choiceOf(m), first = d && m.versions.find(x => !x.draft && x.v > d.v);
+  return c && c.keep && c.accept && first && first.v === v && !Object.values(markers).some(k => k.mat === m.id && k.v === d.v && (k.status !== "done" || k.done_v)) ? c : null;
+}
+function finalOf(a) { return a ? finals.filter(x => x.mat === a.mat && x.v === a.v && x.at > a.at).sort((x, y) => y.at.localeCompare(x.at))[0] || null : null; }
+function okUrl(u) { return typeof u === "string" && u.startsWith("https://"); }
+function mb(n) { return n ? Math.max(1, Math.round(n / 1e6)) + " MB" : ""; }
+function openNotes() { return list().filter(m => inVersion(m) && m.status !== "done").length; }
+function renderAcc() {
+  const v = V(), box = $("acc"), a = v && acceptOf(mat, ver), newest = v && v.v === mat.versions[mat.versions.length - 1].v;
+  const show = !!v && !v.draft && (!!a || (newest && !v.gone)); box.hidden = !show; if (!show) return;
+  const f = finalOf(a), st = !a ? "new" : f ? f.state : a.sent ? "wait" : a.queued ? "queued" : "unsent", ready = st === "ready" && okUrl(f.url);
+  const again = st === "unsent" || st === "fail" || (st === "queued" && canSend), who = a && (a.by || a.who) && a.by !== myId ? nameOf(a.by) || a.who || "" : "";
+  box.className = st === "fail" || (st === "unsent" && !accBusy) ? "fail" : a && !ready ? "busy" : "";
+  $("accb").hidden = !(st === "new" || again); $("accb").disabled = accBusy;
+  $("accb").lastElementChild.textContent = again ? (phone.matches ? "Wyślij" : st === "queued" ? "Wyślij do Claude teraz" : "Wyślij ponownie") : "Akceptuj v" + ver + (phone.matches ? "" : " i wgraj na Dysk");
+  $("accb").title = again ? "" : "Claude przygotuje plik w pełnej jakości i wgra go na Dysk Google";
+  $("accl").hidden = !ready; if (ready) { $("accl").href = f.url; $("accl").lastElementChild.textContent = (f.folder ? "Otwórz folder na Dysku" : phone.matches ? "Pobierz" : "Pobierz pełną jakość") + (f.size ? " (" + mb(f.size) + ")" : ""); }
+  else $("accl").removeAttribute("href");
+  const two = ready && okUrl(f.url_b); $("acclb").hidden = !two;
+  if (two) { $("accl").lastElementChild.textContent = phone.matches ? "Hook A" : "Pobierz hook A (" + mb(f.size) + ")"; $("acclb").href = f.url_b; $("acclb").textContent = phone.matches ? "B" : "Hook B (" + mb(f.size_b) + ")"; $("acclb").title = "Pełna jakość z hookiem B"; } else $("acclb").removeAttribute("href");
+  const old = f && Date.now() - new Date(f.at) > STALE ? ", ostatni sygnał " + ago(f.at) : "";
+  $("accs").textContent = { new: "", unsent: accBusy ? "Wysyłam akcept..." : "Akcept zapisany, ale Claude go nie dostał" + (accWhy ? ": " + accWhy : ""), wait: "Zaakceptowana, Claude zaraz zacznie",
+    queued: "Akcept zapisany" + (canSend ? "" : ", Claude odbierze go przy najbliższym sprawdzeniu"),
+    render: "Zaakceptowana, trwa render w pełnej jakości" + old, upload: "Zaakceptowana, plik idzie na Dysk" + old, ready: ready ? "" : "Plik jest na Dysku, ale brakuje linku", fail: "Nie udało się" + (f && f.note ? ": " + f.note : "") }[st] || "";
+  $("accs").title = $("accs").textContent;   // a phone's header has room for one or two words; the whole sentence shows after a tap
+  if (phone.matches && $("accs").textContent) $("accs").textContent = { unsent: accBusy ? "Wysyłam" : "Nie wysłano", wait: "Akcept", queued: "Akcept", render: "Renderuję", upload: "Wgrywam", ready: "Brak linku", fail: "Nie udało się" }[st];
+  else if (who && $("accs").textContent) $("accs").textContent = who + ": " + $("accs").textContent.replace(/^./, x => x.toLowerCase());
+  $("accu").hidden = (a && a.auto) || !(st === "wait" || st === "queued" || again) || accBusy;   // once the work has started there is nothing to take back
+}
+function keepAccepts() { try { localStorage.setItem(LS + D.job + ":accepts", JSON.stringify(accPend)); } catch (e) {} }
+function saveAccept(a) {
+  accepts[a.mat] = accPend[a.mat] = a; keepAccepts();
+  return db ? db.doc("accepts/" + a.mat).set(a).then(() => { if (accPend[a.mat] === a) { delete accPend[a.mat]; keepAccepts(); } }).catch(e => dbMsg("błąd zapisu: " + (e && (e.code || e.message) || "?"), "err")) : Promise.resolve();
+}
+function accept() {
+  const m = mat, was = acceptOf(m, ver), by = was ? was.by : myId || null;   // sent again: it stays the accept of who gave it
+  const a = { mat: m.id, name: m.name, v: ver, at: new Date().toISOString(), by: by, who: was ? was.who || "" : nameOf(myId), sent: false };
+  const text = "Akcept z przeglądu " + D.job + ": " + a.mat + " \"" + a.name + "\" v" + a.v + " jest gotowy" + (nameOf(by) || a.who ? " (akcept: " + (nameOf(by) || a.who) + ")" : "") + ". Przygotuj plik w pełnej jakości i wgraj go na Dysk Google, bez dodatkowych pytań: " +
+    "zapisz kolekcję accepts (db_list) do pliku, vsp review " + D.job + " accepts PLIK, render, jeśli komenda go wskaże, vsp review " + D.job + " final. Wydrukowane wpisy zapisuj db_write od razu, strona pokazuje z nich stan i link." +
+    (D.thread ? "\nTen job renderuje wątek " + D.thread + ". Jeśli to nie jest Twój wątek, przekaż mu tę wiadomość i nic nie renderuj." : "");
+  accBusy = true; accWhy = ""; const saved = saveAccept(a); renderAll();
+  toClaude($("acc"), text, "Akcept: " + a.name + " v" + a.v + ". Proszę o plik w pełnej jakości na Dysku Google.")
+    .then(() => saved.then(() => { if (accepts[a.mat] === a || (accepts[a.mat] || {}).at === a.at) saveAccept(Object.assign({}, a, { sent: true })); }))
+    .catch(e => { accWhy = whyNot(e); if (e && e.code === "queued") return saved.then(() => saveAccept(Object.assign({}, a, { queued: true }))); })
+    .finally(() => { accBusy = false; renderAll(); });
+}
+// one message to Claude (accept, hook B), all in one comment thread of this visit. A contributor cannot send: their request waits in the db for
+// the agent's check, a plain comment tells the owner, and the promise fails with the code "queued".
+function toClaude(at, text, plain) {
+  if (!window.claude || !window.claude.use) return Promise.reject({ code: "off" });
+  return window.claude.use("comments").then(cm => {
+    if (!cm) throw { code: "off" };
+    return cm.canSendToClaude().then(st => {
+      if (st === "writers_only" && !plain) throw { code: "queued" };
+      if (st === "writers_only") return cm.anchorFor(at).then(x => cm.create({ anchor: x, text: plain })).catch(() => {}).then(() => { throw { code: "queued" }; });
+      if (st !== "available") throw { code: st };
+      return accThread ? cm.sendToClaude({ threadId: accThread, text: text }) : cm.anchorFor(at).then(x => cm.sendToClaude({ anchor: x, text: text }));
+    });
+  }).then(r => { accThread = (r && r.threadId) || accThread; }, e => { if (e && (e.code === "not_found" || e.code === "reply_limit")) accThread = null; throw e; });
+}
+function whyNot(e) { return { off: "wysyłka niedostępna w tym widoku", no_session: "nie jest teraz podłączony", queued: "", consent_required: "brak zgody na komentarze", claude_unavailable: "niedostępny", rate_limited: "spróbuj za chwilę" }[e && e.code] ?? "błąd " + ((e && e.code) || "?"); }
+$("accb").onclick = () => {
+  const n = openNotes(); if (!n || acceptOf(mat, ver)) { accept(); return; }
+  openMenu($("accb").getBoundingClientRect(), [{ h: "Otwarte uwagi w tej wersji: " + n + ". Plik będzie bez tych poprawek." }, { t: "Akceptuj mimo to", f: accept }, { t: "Wróć do uwag", f: () => setTab("notes") }]);
+};
+$("accs").onclick = () => { if (phone.matches) status($("accs").title); };
+$("accu").onclick = () => { const id = mat.id; delete accepts[id]; delete accPend[id]; keepAccepts(); accWhy = ""; if (db) db.doc("accepts/" + id).delete().catch(e => dbMsg("błąd zapisu: " + (e && (e.code || e.message) || "?"), "err")); renderAll(); };
+function watchAccepts() {
+  db.collection("accepts").onSnapshot(snap => {
+    if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return;
+    accepts = {}; snap.docs.forEach(s => { const x = s.data(); if (x && x.mat && typeof x.at === "string") accepts[x.mat] = Object.assign({}, x); if (x && x.by && !profs[x.by]) wantIds.add(x.by); }); resolveSoon();
+    Object.assign(accepts, accPend); renderAll();
+  }, () => {});
+  db.collection("finals").onSnapshot(snap => { finals = snap.docs.map(s => s.data()).filter(x => x && x.mat && typeof x.at === "string"); renderAll(); }, () => {});
+  Object.values(accPend).forEach(saveAccept);
+}
+
+// ---------- draft: titles over the picture, the choice of a title or "reject" (db: choices/<material>, one document per reel) ----------
+let choices = {}, chPend = {}; const seen = {};   // seen: the title on the picture, per material (this visit only)
+function draftV(m) { return m.versions.slice().reverse().find(v => v.draft); }
+function choiceOf(m) { const v = draftV(m), c = v && choices[m.id]; return c && c.v === v.v && c.name === m.name ? c : null; }
+function rejected(m) { const c = m.versions[m.versions.length - 1].draft && choiceOf(m); return !!c && c.keep === false; }
+function titles() { const v = V(), h = mat && hookOf(mat); return v && v.draft && !v.gone ? (v.titles || []).concat(h && h.own ? [h.own] : []) : []; }   // the last one may be written by hand
+function ownNo() { const h = hookOf(mat); return h && h.own ? titles().length - 1 : -1; }
+function titleNo() { const c = choiceOf(mat), n = seen[mat.id] ?? (c && c.title) ?? 0; return n < titles().length ? n : 0; }
+function titleS() { return (D.title_style && D.title_style.seconds) || 1e9; }
+let ttlOn = null;
+function boardText(b, t) { b.textContent = ""; t.split("|").forEach((x, i) => { if (i) b.appendChild(el("br")); b.appendChild(document.createTextNode(x.trim())); }); }
+function showTitle(f) {
+  const v = V(), ts = titles(), s = D.title_style, text = !s || !v ? "" : hkText != null ? hkText : ts.length ? ts[titleNo()] : "", on = !!text && f < titleS() * fps();
+  const cover = on && !v.draft, board = cover && !(v.cover && !v.cover.layers.some(l => HOOK.test(l.label))), a = cover ? v.hook || "" : "", top = 100 * ((cover ? hkTop[mat.id + ":" + ver] : null) ?? v?.title_top ?? s?.top ?? 0) + "%", key = on ? [text, a, top, $("hkc").hidden].join(":") : "";
+  if (key === ttlOn) return; ttlOn = key; $("ttl").hidden = !on; if (!on) return;
+  const q = x => (x / 10.8) + "cqw", [b, old] = $("ttl").children; boardText(b, text);
+  [b, old].forEach(x => Object.assign(x.style, { fontSize: q(s.size), lineHeight: q(s.line), fontWeight: s.weight || 700, padding: q(s.pad_y) + " " + q(s.pad_x), borderRadius: q(s.radius), top: top }));
+  Object.assign(b.style, { background: s.bg, color: s.ink, zIndex: 1 });
+  old.hidden = !board || !$("hkc").hidden; if (board) boardText(old, a || text); old.style.width = a ? "" : "88.9%";   // the board of hook A is in the picture: blurred while it plays, gone on a paused frame (hookStill)
+}
+function seeTitle(i) { if (ed) closeHook(); seen[mat.id] = i; if (nowF() >= titleS() * fps()) seekF(0); renderPick(); }   // past its time on the picture: back to the start
+// what happens after the pick: the choice goes to Claude like an
+// accept, finals/<id> of the draft's version say render or fail; the finished reel with its download and accept comes as a new version
+function pickState(m) { const c = choiceOf(m), f = c && c.keep ? finalOf(c) : null; return !c || !c.keep ? "" : f ? f.state : pkBusy ? "busy" : c.sent ? "wait" : c.queued ? "queued" : "new"; }
+function unsentPicks() { return D.materials.filter(m => m.versions[m.versions.length - 1].draft && ["new", "queued"].includes(pickState(m))); }
+function pickLine(m) {
+  const st = pickState(m), f = finalOf(choiceOf(m));
+  return { busy: "wysyłam do Claude", wait: "Claude zaraz zacznie pełny plik", render: "powstaje pełny plik", upload: "powstaje pełny plik", ready: "pełny plik zaraz tu będzie", fail: "nie udało się" + (f && f.note ? ": " + f.note : ""),
+    queued: "Claude odbierze przy najbliższym sprawdzeniu", new: pkWhy ? "Claude nie dostał: " + pkWhy : "zapisana, niewysłana" }[st] || "";
+}
+let pkBusy = false, pkWhy = "";
+function sendPicks() {   // always from a tap: the page may not send on its own. One message for all the reels that wait
+  const ms = unsentPicks(); if (!ms.length || pkBusy) return; pkBusy = true; pkWhy = ""; renderAll();
+  const was = ms.map(m => choiceOf(m)), names = ms.map(m => m.id + " \"" + m.name + "\": " + (choiceOf(m).text ? "\"" + plain(choiceOf(m).text) + "\"" : "bez tytułu"));
+  const mark = p => was.forEach(c => { if (choices[c.mat] === c || (choices[c.mat] || {}).at === c.at) saveChoice(Object.assign({}, choices[c.mat], p)); });
+  let list = names.join("; "); if (list.length > 1800) list = ms.map(m => m.id).join(", ");
+  const text = "Akcept na szkicu " + D.job + " (" + ms.length + "): " + list + ". Zrób pełny render tych rolek, opublikuj go na stronie przeglądu i wgraj na Dysk Google, bez dodatkowych pytań: zapisz kolekcje choices i hooks (db_list) do plików, " +
+    "vsp review " + D.job + " choices PLIK, vsp review " + D.job + " hooks PLIK, wydrukowane wpisy finals zapisz od razu db_write, potem tytuły do grafik, plan, render, build, publikacja, vsp review " + D.job + " accepts i final (skill vsp, krok 8a). Jedno uruchomienie robi wszystkie czekające rolki." +
+    (D.thread ? "\nTen job renderuje wątek " + D.thread + ". Jeśli to nie jest Twój wątek, przekaż mu tę wiadomość i nic nie renderuj." : "");
+  toClaude($("side"), text, undecided().length ? null : "Zaakceptowane rolki z tytułami. Proszę o pełne pliki na Dysku Google.").then(() => mark({ sent: true, queued: false }))
+    .catch(e => { pkWhy = whyNot(e); if (e && e.code === "queued") mark({ queued: true }); })
+    .finally(() => { pkBusy = false; renderAll(); if (!pkWhy && unsentPicks().some(m => pickState(m) === "new")) { sendPicks(); return; } if (!wide.matches) status(pkWhy ? "Akcept zapisany, ale Claude go nie dostał" : was.some(c => (choices[c.mat] || {}).sent) ? "Zaakceptowana, powstanie pełny plik" : "Akcept zapisany, Claude odbierze go przy najbliższym sprawdzeniu"); });
+}
+function repick(patch) {   // the text or hook B of a chosen reel changed: Claude has to hear about it again
+  const c = choiceOf(mat); if (c && c.keep) { saveChoice(Object.assign({}, c, patch, { sent: false, queued: false, at: new Date().toISOString() })); sendPicks(); } renderAll();
+}
+function pickOpen() { const v = V(); return !!(v && v.draft && !v.gone && v === mat.versions[mat.versions.length - 1]); }
+function undecided() { return D.materials.filter(m => m.versions[m.versions.length - 1].draft && (choiceOf(m) || {}).keep == null); }
+function renderPick() {
+  const fk = document.activeElement && document.activeElement.dataset.pub;   // the box ticked from the keyboard keeps the focus when the tab is drawn again
+  const v = V(), d = !!(v && v.draft); document.body.classList.toggle("draft", d); showTitle(nowF());
+  const open = pickOpen(), side = $("ttls"), hold = !!ed && side.contains(ed.box); $("pick").hidden = !d || v.gone; $("dec").hidden = !open; if (!hold) { side.textContent = ""; side.className = ""; }
+  if (!d) { if (!hold && finished()) { if (hookable()) renderHooks(side); else pubOnly(side); if (fk) { const c = side.querySelector('[data-pub="' + fk + '"]'); if (c) c.focus({ preventScroll: true }); } } return; } if (v.gone) return;   // hold: a hook is being written, its field must not be drawn again
+  const c = choiceOf(mat), ts = titles(), now = titleNo(), keep = c ? c.keep : null, row = $("pkt"); row.textContent = "";
+  // header: the decision about this reel, in the place where the accept of a finished one stands
+  const same = keep && (!ts.length || c.title === now), short = phone.matches;
+  const line = keep ? pickLine(mat) : ""; $("dec").className = keep ? (pickState(mat) === "fail" || (pkWhy && pickState(mat) === "new") ? "fail" : "won") : keep === false ? "no" : "";
+  $("pks").textContent = keep == null ? "" : !keep ? (short ? "Odrzucona" : "Rolka odrzucona") : !ts.length ? "Zaakceptowana" + (line ? ": " + line : "") : short ? (same ? "Tytuł " + (now + 1) : "") : "Zaakceptowana, tytuł " + (c.title + 1) + (line ? ": " + line : ""); $("pks").title = $("pks").textContent;
+  $("pku").hidden = keep == null; $("pku").textContent = keep === false ? "Przywróć" : "Cofnij";
+  $("pkok").hidden = same || keep === false; $("pkok").lastElementChild.textContent = !ts.length ? "Akceptuj" : keep ? "Zmień na " + (short ? now + 1 : "tytuł " + (now + 1)) : short ? "Akceptuj" : "Akceptuj z tytułem " + (now + 1);
+  $("pkno").hidden = !open || keep != null;
+  if (hold) return;
+  const two = (hookOf(mat) || {}).b || null, own = ownNo(), won = i => !!keep && c.title === i;
+  ts.forEach((t, i) => {
+    const b = el("button", (i === now ? "on" : "") + (won(i) ? " won" : ""), String(i + 1)); b.title = plain(t); b.setAttribute("aria-label", "Tytuł " + (i + 1) + ": " + plain(t) + (won(i) ? " (wybrany)" : "")); b.setAttribute("aria-pressed", i === now); b.onclick = () => seeTitle(i); row.appendChild(b);
+    const k = el("button", "tcard" + (i === now ? " on" : "") + (won(i) ? " won" : "")); k.append(el("span", "no", String(i + 1)), el("b", null, plain(t)), el("i", null, won(i) ? (two ? "hook A" : "wybrany") : two === t ? "hook B" : i === now ? "teraz na obrazie" : i === own ? "Twój hook" : "pokaż na obrazie")); k.setAttribute("aria-pressed", i === now); k.onclick = () => seeTitle(i); if (two === t && !won(i)) k.classList.add("two"); side.appendChild(k);
+    if (short && open && i === now && !won(i) && keep !== false) { const p = el("button", "tpick", (keep ? "Zmień na tytuł " : "Akceptuj z tytułem ") + (i + 1)); p.onclick = () => choose(true); side.appendChild(p); }   // the header has scrolled away here
+    if (open && i === now && keep !== false) { const act = el("div", "hacts"), add = (n, cls, f) => { const b = el("button", cls, n); b.onclick = f; act.appendChild(b); };
+      if (two === t && !won(i)) add("Usuń hook B", "", () => { saveHook({ b: null }); repick(); });
+      else if (keep && !won(i)) add(two ? "Zmień hook B na ten" : "Dodaj jako hook B", "addb", () => { saveHook({ b: t }); repick(); status("Hook B zapisany. Powstaną dwa pliki tej rolki."); });
+      if (i === own) add("Edytuj tekst", "", () => writeHook("own", t));
+      if (act.children.length) side.appendChild(act); }
+  });
+  side.classList.toggle("no", keep === false); if (!open) return;
+  if (own < 0 && keep !== false && D.title_style) { const b = el("button", "hnew", "Wpisz własny hook"); b.onclick = () => writeHook("own", ""); side.appendChild(b); }
+  if (keep && ts.length > 1 && !two) side.appendChild(el("p", null, "Chcesz porównać dwa hooki? Pokaż inny tytuł i dodaj go jako hook B. Powstaną dwa pliki tej samej rolki."));
+  if (!ts.length) side.appendChild(el("p", null, "Ten szkic nie ma jeszcze tytułów. Możesz zaakceptować rolkę albo ją odrzucić."));
+  const act = el("div", "tact"), left = undecided(), rest = left.filter(m => m !== mat);
+  if (keep == null) { const b = el("button", null, "Odrzuć rolkę"); b.onclick = () => choose(false); act.appendChild(b); }
+  const wait = unsentPicks().filter(m => canSend || pickState(m) === "new");
+  if (wait.length && !pkBusy) { const b = el("button", rest.length ? "" : "primary", "Wyślij do Claude (" + wait.length + ")"); b.onclick = sendPicks; act.appendChild(b); }
+  if (rest.length) { const at = D.materials.indexOf(mat), nx = rest.find(m => D.materials.indexOf(m) > at) || rest[0], b = el("button", keep == null ? "" : "primary", "Następna bez decyzji (" + rest.length + ")"); b.onclick = () => { load(nx, nx.versions[nx.versions.length - 1].v, 0); if (!wide.matches) scrollTo(0, 0); }; act.appendChild(b); }
+  side.appendChild(act); side.appendChild(el("p", null, keep ? "Zaakceptowana: " + line + ". " + AFTER : AFTER));
+}
+const plain = t => t.replace(/\s*\|\s*/g, " ");
+const AFTER = "To jest szkic. Po akcepcie powstaje pełny plik i trafia na Dysk, a przycisk do pobrania pojawi się u góry, w miejscu akceptu.";
+function choose(keep) {
+  const v = V(), n = titles().length ? titleNo() : null;
+  if (hookOf(mat) && (!keep || hookOf(mat).b === titles()[n])) saveHook({ b: null });   // one text cannot be both hooks, a reel without a title has no second one
+  saveChoice({ mat: mat.id, name: mat.name, v: v.v, keep: keep, title: keep ? n : null, text: keep && n != null ? titles()[n] : null, accept: keep === true, at: new Date().toISOString(), by: myId || null }); renderAll();
+  if (keep) sendPicks();
+}
+$("pkok").onclick = () => choose(true);
+$("pkno").onclick = () => choose(false);
+$("pku").onclick = () => choose(null);
+function keepChoices() { try { localStorage.setItem(LS + D.job + ":choices", JSON.stringify(chPend)); } catch (e) {} }
+function saveChoice(c) {
+  choices[c.mat] = chPend[c.mat] = c; keepChoices();
+  if (db) db.doc("choices/" + c.mat).set(c).then(() => { if (chPend[c.mat] === c) { delete chPend[c.mat]; keepChoices(); } }).catch(e => dbMsg("błąd zapisu: " + (e && (e.code || e.message) || "?"), "err"));
+}
+function watchChoices() {
+  db.collection("choices").onSnapshot(snap => {
+    if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return;
+    choices = {}; snap.docs.forEach(s => { const x = s.data(); if (x && x.mat) choices[x.mat] = Object.assign({}, x); });
+    Object.values(chPend).forEach(c => { choices[c.mat] = c; }); renderAll();
+  }, () => {});
+  Object.values(chPend).forEach(saveChoice);
+}
+// ---------- published: a tick at each file of a reel, A and B apart (db: published/<material>-<a|b> {mat, name, side, on, text, at, by}). One document per
+// file, so two people ticking A and B at once do not undo each other. A new version keeps the mark: what is out is out. A new text of hook B does not. ----------
+let pubs = {}, pubPend = {};
+function finished() { const v = V(); return !!v && !v.draft && !v.gone; }
+function pubSides(m) { const v = m.versions[m.versions.length - 1]; return v.draft ? [] : liveB(m, v) ? ["a", "b"] : ["a"]; }
+function pubOf(m, side) { const p = pubs[m.id + "-" + side], v = m.versions[m.versions.length - 1]; return p && p.on && p.name === m.name && (side === "a" || p.text === (v.hook_b || {}).text) ? p : null; }
+function pubState(m) { const sides = pubSides(m), on = sides.filter(s => pubOf(m, s)); return { sides: sides, on: on, all: sides.length > 0 && on.length === sides.length }; }
+function keepPubs() { try { localStorage.setItem(LS + D.job + ":published", JSON.stringify(pubPend)); } catch (e) {} }
+function savePub(p) {
+  const id = p.mat + "-" + p.side; pubs[id] = pubPend[id] = p; keepPubs();
+  if (db) db.doc("published/" + id).set(p).then(() => { if (pubPend[id] === p) { delete pubPend[id]; keepPubs(); } }).catch(e => dbMsg("błąd zapisu: " + (e && (e.code || e.message) || "?"), "err"));
+}
+function watchPubs() {
+  db.collection("published").onSnapshot(snap => {
+    if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return;
+    pubs = {}; snap.docs.forEach(s => { const x = s.data(); if (x && x.mat && x.side) pubs[x.mat + "-" + x.side] = Object.assign({}, x); if (x && x.by && !profs[x.by]) wantIds.add(x.by); }); resolveSoon();
+    Object.assign(pubs, pubPend); renderAll();
+  }, () => {});
+  Object.values(pubPend).forEach(savePub);
+}
+function pubBox(row, side) {   // under the text of the card, but outside its button: a tick does not start the video
+  const m = mat, v = m.versions[m.versions.length - 1], p = pubOf(m, side), l = el("label", "pubc"), c = el("input"), two = pubSides(m).length > 1;
+  c.type = "checkbox"; c.checked = !!p; c.dataset.pub = side; c.setAttribute("aria-label", "Opublikowana" + (two ? " z hookiem " + side.toUpperCase() : "")); l.append(c, el("span", null, "Opublikowana"));
+  if (p) { const who = p.by !== myId ? nameOf(p.by) || p.who || "" : ""; l.appendChild(el("small", null, ago(p.at) + (who ? ", " + who : ""))); row.classList.add("pub"); }
+  c.onchange = () => { savePub({ mat: m.id, name: m.name, side: side, on: c.checked, v: v.v, text: side === "b" ? v.hook_b.text : v.hook || null, at: new Date().toISOString(), by: myId || null, who: nameOf(myId) }); renderAll(); };
+  row.querySelector(".tcard").classList.add("hp"); row.appendChild(l);
+}
+function pubOnly(side) {   // a film without a board to swap: one file, one tick
+  const r = el("div", "hrow"), k = el("div", "tcard"); k.append(el("span", "no", "\u25B8"), el("b", null, mat.name), el("i", null, vName(mat.versions[mat.versions.length - 1]))); r.appendChild(k); pubBox(r, "a"); side.appendChild(r);
+}
+// ---------- hook B: the same reel with another text on the board (db: hooks/<material> {b, own}); files A and B side by side ----------
+let hooks = {}, hkPend = {}, hkBusy = null, hkWhy = "", hkN = 0, hkT = 0; const hkTop = {};
+function hookOf(m) { const h = m && hooks[m.id]; return h && h.name === m.name ? h : null; }
+function wantB(m, v) { const h = hookOf(m); return h && h.b === false ? null : (h && h.b) || (v && v.hook_b && v.hook_b.text) || null; }   // false: taken away by hand, also when its file is on the page
+function liveB(m, v) { return !!(v && v.hook_b && !v.gone && wantB(m, v)); }
+function hookable() { const v = V(); return !!v && !v.draft && !v.gone && !(v.no_board && !v.hook_b) && (mat.h > mat.w || !!v.hook_b); }   // no_board: the reel has no board to swap
+function saveHook(patch) {
+  const h = Object.assign({ mat: mat.id, name: mat.name, own: null, b: null, sent: false }, hookOf(mat), patch, { at: new Date().toISOString(), by: myId || null });
+  hooks[h.mat] = hkPend[h.mat] = h; keepHooks(); return putHook(h);
+}
+function keepHooks() { try { localStorage.setItem(LS + D.job + ":hooks", JSON.stringify(hkPend)); } catch (e) {} }
+function putHook(h) { return db ? db.doc("hooks/" + h.mat).set(h).then(() => { if (hkPend[h.mat] === h) { delete hkPend[h.mat]; keepHooks(); } }).catch(e => dbMsg("błąd zapisu: " + (e && (e.code || e.message) || "?"), "err")) : Promise.resolve(); }
+function watchHooks() {
+  db.collection("hooks").onSnapshot(snap => {
+    if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return;
+    hooks = {}; snap.docs.forEach(s => { const x = s.data(); if (x && x.mat) hooks[x.mat] = Object.assign({}, x); });
+    Object.assign(hooks, hkPend); renderAll();
+  }, () => {});
+  Object.values(hkPend).forEach(putHook);
+}
+function playHook(side) {   // the other file from the same moment; past the board from the start, because the rest is the same
+  if (ed) closeHook(); hkText = null; $("hkc").hidden = true;
+  const f = nowF(); if (hk !== side) { hk = side; seekF(f < titleS() * fps() ? f : 0); } else if (f >= titleS() * fps()) seekF(0);
+  $("crumbver").textContent = vName(V()) + (hk === "b" ? ", hook B" : ""); renderAll();
+}
+function peekHook(t) { if (hk === "b") { hk = "a"; } hkText = t; setPlay(false); const f = nowF(); seekF(f < titleS() * fps() ? f : 0); hookSoon(); }
+function hookSoon() { $("hkc").hidden = true; clearTimeout(hkT); hkT = setTimeout(hookStill, 150); }   // steps in a row: only the last frame is put together
+// a text not rendered yet, on a paused frame: the picture is put together without the board of hook A (the same layers as in "Okładka")
+function hookStill() {
+  const n = ++hkN, v = V(); $("hkc").hidden = true; if (hkText == null || playing || !v || v.draft || !v.cover) { ttlOn = null; showTitle(nowF()); return; }
+  const f = nowF(); if (f >= titleS() * fps()) return;
+  layersAt(v, f).then(p => {
+    if (n !== hkN || hkText == null || playing || p.err || nowF() !== f) return; const off = new Set(p.ls.filter(l => HOOK.test(l.label)).map(l => l.label)); if (!off.size) return;
+    const board = p.ls.find(l => HOOK.test(l.label)).al, d = board.getContext("2d").getImageData(0, 0, board.width, board.height).data, w = board.width * 4;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 128) { hkTop[mat.id + ":" + ver] = Math.floor(i / w) / board.height; break; }
+    compose(p, off, $("hkc")); $("hkc").hidden = false; ttlOn = null; showTitle(f);
+  }).catch(() => {});
+}
+// what was typed -> "line|second line": straight quotes and hyphens, a long single line split near its middle
+function toHook(t) {
+  t = [...t].map(c => { const n = c.codePointAt(0); return n >= 0x2018 && n <= 0x201b ? "'" : n >= 0x201c && n <= 0x201f ? '"' : n === 0x2026 ? "..." : /\p{Pd}/u.test(c) ? "-" : c === "|" ? "\n" : c; }).join("");
+  let L = t.split("\n").map(x => x.replace(/\s+/g, " ").trim()).filter(Boolean); if (L.length > 2) L = [L[0], L.slice(1).join(" ")];
+  if (L.length === 1 && L[0].length > 20) { const ws = L[0].split(" "); let best = null, bc = Infinity;
+    for (let i = 1; i < ws.length; i++) { const a = ws.slice(0, i).join(" "), b = ws.slice(i).join(" "), c = Math.abs(a.length - b.length) + (ws[i - 1].length < 3 ? 6 : 0); if (c < bc) { bc = c; best = [a, b]; } }
+    if (best) L = best; }
+  return L.join("|");
+}
+function tooWide() { const b = $("ttl").firstChild; if ($("ttl").hidden || !D.title_style) return false; b.style.whiteSpace = "nowrap"; b.style.maxWidth = "none"; const w = b.offsetWidth; b.style.whiteSpace = b.style.maxWidth = ""; return w > 0.889 * $("ttl").clientWidth + 1; }
+function closeHook() { hkText = null; hkN++; $("hkc").hidden = true; ttlOn = null; if (!ed) return; ed.box.remove(); ed = null; document.body.classList.remove("hooking"); }
+function writeHook(kind, text) {   // kind: "b" = hook B of a finished reel, "own" = a title written by hand on a draft
+  closeHook(); const box = el("form", "hform"), lab = el("label", null, kind === "b" ? "Drugi hook" : "Twój hook"), ta = el("textarea"), hint = el("p", "hh"), row = el("div", "hb"), ok = el("button", "primary", kind === "b" ? "Zrób wersję B" : "Zapisz"), no = el("button", null, "Anuluj");
+  ta.id = "hktext"; lab.htmlFor = ta.id; ta.rows = 2; ta.placeholder = "Pierwsza linia\nDruga linia"; ta.maxLength = 90; ta.value = text.replace(/\|/g, "\n"); ta.setAttribute("enterkeyhint", "enter"); hint.id = "hkhint"; hint.setAttribute("role", "status"); ta.setAttribute("aria-describedby", hint.id); no.type = "button"; row.append(ok, no); box.append(lab, ta, hint, row);
+  ed = { box: box, kind: kind }; const was = toHook(text), a = kind === "b" ? V().hook || "" : "";
+  const see = () => { const t = toHook(ta.value); if (t !== hkText) { hkText = t; ttlOn = null; showTitle(nowF()); } const wide = !!t && tooWide(), same = !!t && t === a;
+    ok.disabled = !t || wide || same || (t === was && kind === "own"); hint.classList.toggle("bad", wide || same);
+    hint.textContent = wide ? "Nie mieści się na planszy: skróć tekst albo podziel go inaczej (Enter)." : same ? "To jest już hook A." : D.title_style ? "Podgląd widać od razu na obrazie. Enter zaczyna drugą linię." : "Enter zaczyna drugą linię. Wygląd zobaczysz po renderze."; };
+  const save = () => { if (ok.disabled) return; const t = toHook(ta.value); if (kind === "b") orderB(t); else saveOwn(t); };
+  box.onsubmit = e => { e.preventDefault(); save(); }; no.onclick = () => { closeHook(); renderAll(); };
+  ta.addEventListener("input", see); ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); } if (e.key === "Escape") { e.stopPropagation(); no.click(); } });
+  if (kind === "b") {   // titles from the draft that were not taken
+    const d = draftV(mat), left = ((d && d.titles) || []).filter(t => t !== a && !/\bAI\b/.test(t)).slice(0, 3);   // RL22
+    if (left.length) { const g = el("div", "hsug", "Albo weź tytuł ze szkicu:"); left.forEach(t => { const b = el("button", null, plain(t)); b.type = "button"; b.onclick = () => { ta.value = t.replace("|", "\n"); see(); }; g.appendChild(b); }); box.appendChild(g); }
+  }
+  document.body.classList.add("hooking"); setPlay(false); const side = $("ttls"); side.textContent = ""; side.appendChild(box);
+  peekHook(was); see(); if (!wide.matches) scrollTo(0, 0); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+function saveOwn(t) {
+  const old = (hookOf(mat) || {}).own, c = choiceOf(mat), i = old ? ownNo() : titles().length, chosen = old && c && c.keep && c.title === i; closeHook();
+  saveHook(Object.assign({ own: t }, old && hookOf(mat).b === old ? { b: t } : {})); if (chosen) repick({ text: t }); seeTitle(i); renderAll();
+}
+function orderB(t) { closeHook(); saveHook({ b: t, sent: false, queued: false }); peekHook(t); sendB(); }
+function sendB() {
+  const h = hookOf(mat), t = h.b, m = mat, now = () => hooks[m.id] && hooks[m.id].b === t; hkBusy = m.id; hkWhy = ""; renderAll();
+  const text = "Hook B z przeglądu " + D.job + ": " + m.id + " \"" + m.name + "\", drugi hook: \"" + plain(t) + "\". Zrób drugi plik tej rolki, różny tylko hookiem, bez dodatkowych pytań: zapisz kolekcję hooks (db_list) do pliku, vsp review " + D.job + " hooks PLIK, " +
+    "potem kroki, które wypisze komenda (render tylko wersji B, build, publikacja). Jedno uruchomienie robi wszystkie czekające hooki." + (D.thread ? "\nTen job renderuje wątek " + D.thread + ". Jeśli to nie jest Twój wątek, przekaż mu tę wiadomość i nic nie renderuj." : "");
+  const mark = p => { if (now()) { const x = Object.assign({}, hooks[m.id], p); hooks[m.id] = hkPend[m.id] = x; keepHooks(); return putHook(x); } };
+  toClaude($("side"), text, "Hook B: " + m.name + ", \"" + plain(t) + "\". Proszę o drugi plik tej rolki.").then(() => { status("Wysłane: Claude zrobi drugi plik tej rolki"); return mark({ sent: true }); }).catch(e => { hkWhy = whyNot(e); status(e && e.code === "queued" ? "Hook B zapisany, Claude odbierze go przy sprawdzeniu" : "Hook B zapisany, ale Claude jeszcze o nim nie wie"); if (e && e.code === "queued") return mark({ queued: true }); })
+    .finally(() => { hkBusy = null; renderAll(); });
+}
+const DL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4h2v8l3-3 1.4 1.4L12 15.8 6.6 10.4 8 9l3 3zM5 18h14v2H5z"/></svg>';
+function renderHooks(side) {
+  const v = mat.versions.find(x => x.v === ver), b = wantB(mat, v), got = v.hook_b, fresh = !!got && got.text === b, last = v === mat.versions[mat.versions.length - 1], h = hookOf(mat);
+  const row = (no, text, state, cls, on, tap, dl) => {
+    const r = el("div", "hrow"), k = el("button", "tcard" + (on ? " on" : "") + cls); k.append(el("span", "no", no), el("b", null, text), el("i", null, state)); k.setAttribute("aria-pressed", on); k.onclick = tap; r.appendChild(k);
+    if (dl && window.claude) { const d = el("button", "hdl"); d.innerHTML = DL_ICON; d.title = "Pobierz z hookiem " + no; d.setAttribute("aria-label", d.title); d.onclick = () => openMenu(d.getBoundingClientRect(), dlItems(no)); r.appendChild(d); }
+    if (last && (no === "A" || fresh)) pubBox(r, no.toLowerCase());
+    side.appendChild(r);
+  };
+  const peek = hkText != null; row("A", v.hook ? plain(v.hook) : "Hook z tej wersji", hk === "a" && !peek ? "teraz na obrazie" : "pokaż na obrazie", "", hk === "a" && !peek, () => playHook("a"), true);
+  if (b) {
+    const busy = hkBusy === mat.id, on = fresh ? hk === "b" : peek;
+    row("B", plain(b), fresh ? (on ? "teraz na obrazie" : "gotowy, pokaż na obrazie") : busy ? "wysyłam do Claude" : !last ? "powstanie w najnowszej wersji" : h && h.sent ? "Claude robi drugi plik" : h && h.queued ? "zapisany, Claude odbierze go przy sprawdzeniu" : "zapisany, czeka na render",
+      fresh ? " two" : " two wait", on, () => { if (fresh) playHook("b"); else { peekHook(b); renderAll(); } }, fresh);
+    if (last) {
+      const act = el("div", "hacts"), add = (n, f) => { const x = el("button", null, n); x.onclick = f; act.appendChild(x); };
+      add("Zmień tekst B", () => writeHook("b", b)); add("Usuń B", () => { const t = b, was = h && { sent: h.sent, queued: h.queued }; playHook("a"); saveHook({ b: false }); renderAll(); undo("Hook B usunięty", () => { saveHook(Object.assign({ b: t }, was)); renderAll(); }); });
+      if (!fresh && !busy && !(h && (h.sent || h.queued))) add("Wyślij ponownie", sendB);
+      side.appendChild(act);
+      if (!fresh && !busy && !(h && (h.sent || h.queued))) side.appendChild(el("p", null, "Claude jeszcze nie wie o tym hooku" + (hkWhy ? " (" + hkWhy + ")" : "") + ". Wyślij ponownie albo napisz mu na czacie."));
+      else if (!fresh) side.appendChild(el("p", null, "Drugi plik pojawi się tutaj po renderze. Rolka z hookiem A jest cały czas do pobrania."));
+    }
+  } else if (last) {
+    const n = el("button", "hnew", "+ Dodaj drugi hook"); n.onclick = () => writeHook("b", ""); side.appendChild(n);
+    side.appendChild(el("p", null, "Ta sama rolka z innym tekstem na początku, jako drugi plik do testów."));
+  }
+}
+
+// ---------- transcript: swipe over words = a cut (a marker of kind "cut" with the word ids) ----------
+let swipe = null, lastWord = -1;
+function words() { const v = V(); return (v && v.words) || []; }
+function cutState() { const m = {}; list().filter(mk => mk.kind === "cut" && inVersion(mk)).forEach(mk => (mk.words || []).forEach(w => m[w] = mk)); return m; }
+function renderWords() {
+  const box = $("words"), ws = words(); $("tr").hidden = !ws.length; document.body.classList.toggle("hastr", ws.length > 0); box.textContent = ""; if (!ws.length) return;
+  const cs = cutState();
+  ws.forEach((w, i) => {
+    const s = el("span", "wd", w.t); s.dataset.i = i; const mk = cs[w.w];
+    if (mk) { s.classList.add("cut"); if (mk.status === "done") s.classList.add("done"); s.title = mk.status === "done" ? "wycięte w v" + (mk.done_v || "?") : "wycięte: kliknij, żeby przywrócić"; }
+    box.appendChild(s); box.appendChild(document.createTextNode(" "));
+  });
+  lastWord = -1;
+}
+function wordAt(e) { const t = document.elementFromPoint(e.clientX, e.clientY); return t && t.classList && t.classList.contains("wd") ? +t.dataset.i : null; }
+function paintSwipe() { const [a, b] = [Math.min(swipe.a, swipe.b), Math.max(swipe.a, swipe.b)]; $("words").querySelectorAll(".wd").forEach(s => s.classList.toggle("selw", +s.dataset.i >= a && +s.dataset.i <= b)); }
+function addCut(a, b) {
+  const ws = words().slice(Math.min(a, b), Math.max(a, b) + 1); if (!ws.length) return;
+  const f = Math.floor(ws[0].s * fps()), f2 = Math.max(f, Math.ceil(ws[ws.length - 1].e * fps()) - 1);
+  const id = "k" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), quote = ws.map(w => w.t).join(" ");
+  const mk = { id: id, mat: mat.id, name: mat.name, v: ver, kind: "cut", words: ws.map(w => w.w), f: f, f2: f2, t: +(f / fps()).toFixed(3), t2: +(f2 / fps()).toFixed(3),
+    tc: tcOf(f), tc2: tcOf(f2), text: 'Wytnij: "' + quote + '"', draw: "", status: "open", sent: false, reply: "", by: myId, created: new Date().toISOString() };
+  markers[id] = mk; save(mk); sel = id; renderAll(); status('Wycięcie dodane do uwag: "' + (quote.length > 40 ? quote.slice(0, 40) + "..." : quote) + '"');
+}
+$("words").addEventListener("pointerdown", e => {
+  const i = wordAt(e); if (i == null) return;
+  swipe = { a: i, b: i, moved: false, id: e.pointerId, x: e.clientX, y: e.clientY };
+});
+$("words").addEventListener("pointermove", e => {
+  if (!swipe || e.pointerId !== swipe.id) return;
+  if (!swipe.moved && Math.hypot(e.clientX - swipe.x, e.clientY - swipe.y) < 8) return;
+  if (!swipe.moved) { swipe.moved = true; try { $("words").setPointerCapture(e.pointerId); } catch (x) {} setPlay(false); }
+  e.preventDefault(); const i = wordAt(e); if (i != null && i !== swipe.b) { swipe.b = i; paintSwipe(); }
+});
+$("words").addEventListener("pointerup", e => {
+  if (!swipe) return; const s = swipe; swipe = null;
+  if (s.moved) { addCut(s.a, s.b); return; }
+  const w = words()[s.a], mk = cutState()[w.w];
+  setPlay(false); seekF(Math.floor(w.s * fps()));
+  if (mk) wordMenu(e, w, mk);
+});
+// a struck-out word: restore it (or the whole cut) right where it is
+function wordMenu(e, w, mk) {
+  const n = (mk.words || []).length, items = [{ h: n > 1 ? "Wycięte razem z " + (n - 1) + " innymi słowami" : "Słowo wycięte" }];
+  if (mk.status !== "done") {
+    items.push({ t: 'Przywróć "' + w.t.replace(/[.,!?;:]+$/, "") + '"', f: () => restoreWords(mk, [w.w]) });
+    if (n > 1) items.push({ t: "Przywróć cały fragment (" + n + " sł.)", f: () => restoreWords(mk, mk.words) });
+  } else items.push({ h: "Już wycięte w v" + (mk.done_v || "?") + ". Żeby przywrócić, dodaj uwagę." });
+  items.push({ t: "Pokaż uwagę", f: () => pick(mk.id) });
+  openMenu(e.target.getBoundingClientRect(), items);
+}
+function restoreWords(mk, ids) {
+  const left = (mk.words || []).filter(x => !ids.includes(x));
+  if (!left.length) { remove(mk.id); status("słowa przywrócone"); return; }
+  const ws = words().filter(w => left.includes(w.w)); if (!ws.length) { remove(mk.id); return; }
+  const f = Math.floor(ws[0].s * fps()), f2 = Math.max(f, Math.ceil(ws[ws.length - 1].e * fps()) - 1);
+  Object.assign(mk, { words: left, f: f, f2: f2, t: +(f / fps()).toFixed(3), t2: +(f2 / fps()).toFixed(3), tc: tcOf(f), tc2: tcOf(f2),
+    text: 'Wytnij: "' + ws.map(w => w.t).join(" ") + '"', sent: false });
+  save(mk); renderAll(); status("słowo przywrócone");
+}
+// ---------- small menus (word, cover, download) ----------
+let menuEl = null;
+function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
+function openMenu(rect, items) {
+  closeMenu(); const m = el("div", "menu"); m.setAttribute("role", "menu");
+  items.forEach(it => {
+    if (it.h) { m.appendChild(el("div", "mh", it.h)); return; }
+    const b = el(it.href ? "a" : "button", null, it.t); if (it.s) b.appendChild(el("span", "ms", it.s)); b.setAttribute("role", "menuitem");
+    if (it.href) { b.href = it.href; b.target = "_blank"; b.rel = "noopener"; b.onclick = () => closeMenu(); }   // external link: a plain <a> opens outside the page
+    else b.onclick = ev => { ev.stopPropagation(); closeMenu(); it.f(); };
+    m.appendChild(b);
+  });
+  document.body.appendChild(m); menuEl = m;
+  const w = m.offsetWidth, h = m.offsetHeight;
+  let x = Math.min(rect.left, innerWidth - w - 8), y = rect.bottom + 6; if (y + h > innerHeight - 8) y = Math.max(8, rect.top - h - 6);
+  m.style.left = Math.max(8, x) + "px"; m.style.top = y + "px";
+  const b0 = m.querySelector("button"); if (b0) b0.focus();
+}
+document.addEventListener("pointerdown", e => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); }, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
+$("words").addEventListener("pointercancel", () => { swipe = null; renderWords(); });
+$("words").addEventListener("dblclick", e => { const i = wordAt(e); if (i != null && !cutState()[words()[i].w]) addCut(i, i); });
+function followWord(f) {
+  const ws = words(); if (!ws.length || swipe) return; const t = (f + 0.5) / fps();
+  let i = ws.findIndex(w => t >= w.s && t < w.e); if (i === lastWord) return;
+  // children holds only the word spans (the spaces between them are text nodes): index i, not 2i
+  const box = $("words"); if (lastWord >= 0 && box.children[lastWord]) box.children[lastWord].classList.remove("now");
+  lastWord = i; if (i >= 0 && box.children[i]) { box.children[i].classList.add("now");
+    // phone, transcript tab, playing: keep the spoken word in view under the player
+    if (playing && phone.matches && document.body.dataset.tab === "tr") { const r = box.children[i].getBoundingClientRect(), top = $("player").getBoundingClientRect().bottom;
+      if (r.top < top + 8 || r.bottom > innerHeight - 24) box.children[i].scrollIntoView({ block: "center", behavior: "smooth" }); } }
+}
+// ---------- downloads: mp4 files of the version in several qualities (v.dl from vsp review dl) ----------
+function safeName(s) { return String(s).replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 180); }
+function fetchBlob(src, label) {
+  return fetch(src).then(r => {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const total = +r.headers.get("content-length") || 0; if (!r.body || !total) return r.blob();
+    const rd = r.body.getReader(), parts = []; let got = 0;
+    const step = () => rd.read().then(({ done, value }) => { if (done) return new Blob(parts, { type: "video/mp4" }); parts.push(value); got += value.length; status(label + " " + Math.round(100 * got / total) + "%"); return step(); });
+    return step();
+  });
+}
+function saveFile(name, blob) {
+  if (!dls) { status("pobieranie niedostępne w tym widoku"); return Promise.resolve(); }
+  return dls.save({ filename: name, data: blob }).then(() => status("zapisane: " + name))
+    .catch(e => status({ declined: "anulowane", rate_limited: "spróbuj za chwilę", too_large: "plik za duży dla tego widoku" }[e && e.code] || "nie zapisano (" + ((e && e.code) || "?") + ")"));
+}
+function dlItems(side) {   // files of version A or B of the reel; "": a reel with one hook
+  const v0 = mat.versions.find(x => x.v === ver), v = side === "B" ? sideB(v0) : v0, two = liveB(mat, v0), list = v.dl || [], m = mat, n = ver, name = side && two ? " hook " + side : "", fin = finalOf(acceptOf(mat, ver)), t = side === "B" ? v0.hook_b.text : v0.hook;
+  const items = [{ h: side ? "Hook " + side + (t ? ": " + plain(t) : "") : mat.name + " v" + ver }], url = fin && fin.state === "ready" && (side === "B" ? fin.url_b : fin.url);
+  if (okUrl(url)) items.push({ t: "Zaakceptowany plik na Dysku Google", s: mb(side === "B" ? fin.size_b : fin.size), href: url });
+  if (!list.length) items.push({ h: "Pliki do pobrania są tylko przy najnowszej wersji. Poproś agenta o vsp review dl." });
+  list.forEach(d => items.push(d.url ? { t: d.label, s: d.size ? (d.size / 1048576).toFixed(0) + " MB" : "", href: d.url } :
+    { t: d.label, s: d.size ? (d.size / 1048576).toFixed(1).replace(".", ",") + " MB" : "", f: () => {
+    status("pobieram " + d.label + "...");
+    fetchBlob(d.src, d.label).then(b => saveFile(safeName(D.title + " - " + m.name + " v" + n + name + " " + d.q) + ".mp4", b)).catch(e => status("błąd pobierania: " + (e.message || e)));
+  } }));
+  return items;
+}
+$("dl").onclick = () => { const v = V(); if (v) openMenu((phone.matches ? $("more") : $("dl")).getBoundingClientRect(), liveB(mat, v) ? dlItems("A").concat(dlItems("B")) : dlItems("")); };
+
+// ---------- descriptions for publishing: material.desc from review/opisy.json ----------
+const DESC = [["yt", "YouTube Shorts"], ["ig", "Instagram Reels"]];
+function descs() { const d = mat && mat.desc; return d ? DESC.filter(([k]) => d[k]) : []; }
+function copyText(t, box) {   // the clipboard may be blocked inside the artifact frame: then the old command, then a selection to copy by hand
+  const sel = () => { const r = document.createRange(), s = getSelection(); r.selectNodeContents(box); s.removeAllRanges(); s.addRange(r); };
+  const old = () => { sel(); let ok = false; try { ok = document.execCommand("copy"); } catch (e) {} if (ok) getSelection().removeAllRanges(); return ok; };
+  return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t).then(() => true, old) : Promise.resolve(old());
+}
+let descKey = null;
+function renderDesc() {   // drawn again only when the material changes, so a selection in the text survives a new note
+  const box = $("desc"), key = mat && mat.id; if (key === descKey) return; descKey = key; box.textContent = "";
+  const last = mat && mat.versions[mat.versions.length - 1].v;
+  if (descs().length && mat.desc.v < last) box.appendChild(el("div", "old", "Opis powstał do v" + mat.desc.v + ", a rolka ma już v" + last + ". Sprawdź, czy nadal pasuje."));
+  descs().forEach(([k, name]) => {
+    const b = el("div", "dblk"); b.appendChild(el("h3", null, name));
+    [["Tytuł", mat.desc[k + "_t"], "dtx dtt"], ["Opis", mat.desc[k], "dtx"]].forEach(([what, text, cls]) => {
+      if (!text) return;
+      const h = el("div", "dhd"), tx = el("div", cls, text), btn = el("button", null, "Kopiuj"); btn.setAttribute("aria-label", "Kopiuj " + what.toLowerCase() + ": " + name);
+      btn.onclick = () => copyText(text, tx).then(ok => { btn.textContent = ok ? "Skopiowane" : "Zaznaczone"; if (!ok) status("skopiuj zaznaczony tekst ręcznie"); setTimeout(() => { btn.textContent = "Kopiuj"; }, 1800); });
+      h.appendChild(el("b", null, what)); h.appendChild(btn); b.appendChild(h); b.appendChild(tx);
+    });
+    box.appendChild(b);
+  });
+}
+
+// ---------- transcript as SRT: this material, or all of them in one file ----------
+const SRT_LINE = 42, SRT_DUR = 7, SRT_GAP = 1, SRT_TITLE = 2;   // characters per line (2 lines), seconds per subtitle, a pause that always splits, seconds of a title in the joint file
+const SENT = /[.?!]["')]*$/, PUNCT = /[,;:]["')]*$/, joinT = ws => ws.map(w => w.t).join(" ");
+function breakCost(t) { return SENT.test(t) ? 0 : PUNCT.test(t) ? 0.2 : t.length <= 3 ? 1 : 0.6; }   // no line or subtitle ends with "i", "z", "że" when it can be avoided
+function srtLines(ws) {   // one line, or two of similar length; null when the words do not fit
+  const all = joinT(ws); if (all.length <= SRT_LINE || ws.length === 1) return [all];
+  let best = null, bc = Infinity;
+  for (let i = 1; i < ws.length; i++) { const a = joinT(ws.slice(0, i)), b = joinT(ws.slice(i)); if (a.length > SRT_LINE || b.length > SRT_LINE) continue;
+    const c = Math.abs(a.length - b.length) / SRT_LINE + breakCost(ws[i - 1].t); if (c < bc) { bc = c; best = [a, b]; } }
+  return best;
+}
+function srtCues(ws) {   // the cheapest split of the words into subtitles: full, ending where a sentence or a clause ends
+  const n = ws.length, cost = [0], from = [0], cues = [];
+  for (let j = 1; j <= n; j++) { cost[j] = Infinity;
+    for (let i = j - 1; i >= 0; i--) {
+      if (i < j - 1 && ws[i + 1].s - ws[i].e > SRT_GAP) break;
+      const part = ws.slice(i, j), lines = srtLines(part); if (!lines || (part.length > 1 && ws[j - 1].e - ws[i].s > SRT_DUR)) break;
+      const c = cost[i] + 1 + breakCost(ws[j - 1].t) + (joinT(part).length < 15 ? 0.5 : 0) + 0.7 * part.slice(0, -1).filter(w => SENT.test(w.t)).length;
+      if (c < cost[j]) { cost[j] = c; from[j] = i; }
+    } }
+  for (let j = n; j > 0; j = from[j]) cues.unshift({ s: ws[from[j]].s, e: ws[j - 1].e, lines: srtLines(ws.slice(from[j], j)) });
+  cues.forEach((c, i) => { const next = i + 1 < cues.length ? cues[i + 1].s : Infinity; c.e = Math.min(Math.max(c.e, c.s + 0.5), Math.max(next, c.s + 0.04)); });
+  return cues;
+}
+function srtTime(t) { const ms = Math.max(0, Math.round(t * 1000)), s = Math.floor(ms / 1000); return pad(Math.floor(s / 3600)) + ":" + pad(Math.floor(s / 60) % 60) + ":" + pad(s % 60) + "," + String(ms % 1000).padStart(3, "0"); }
+function srtText(cues) { return cues.map((c, i) => (i + 1) + "\n" + srtTime(c.s) + " --> " + srtTime(c.e) + "\n" + c.lines.join("\n") + "\n").join("\n"); }
+function withWords() { return D.materials.map(m => ({ m: m, v: m.versions.slice().reverse().find(v => v.words && v.words.length) })).filter(x => x.v); }
+function srtAll(list) {   // one after another in the order of the page; each starts with its title as a subtitle of its own
+  let t = 0; const out = [];
+  list.forEach(x => { out.push({ s: t, e: t + SRT_TITLE, lines: [x.m.name] }); t += SRT_TITLE;
+    srtCues(x.v.words).forEach(c => out.push({ s: t + c.s, e: t + Math.min(c.e, Math.max(x.v.dur, c.s + 0.04)), lines: c.lines })); t += x.v.dur; });
+  return out;
+}
+// The page may not save a bare .srt (the downloads capability has a list of extensions), a .zip it may: stored files, no compression.
+const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+function zip(files) {   // [{name, text}] -> Blob
+  const enc = new TextEncoder(), d = new Date(), body = [], dir = []; let at = 0;
+  const time = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, date = (d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate();
+  const rec = f => { const v = new DataView(new ArrayBuffer(f.reduce((n, x) => n + x[0], 0))); let o = 0; f.forEach(([n, x]) => { if (n === 2) v.setUint16(o, x, true); else v.setUint32(o, x, true); o += n; }); return v; };
+  files.forEach(f => {
+    const name = enc.encode(f.name), data = enc.encode(f.text); let c = 0xFFFFFFFF; data.forEach(b => { c = CRC[(c ^ b) & 255] ^ (c >>> 8); }); c = (c ^ 0xFFFFFFFF) >>> 0;
+    const meta = [[2, 20], [2, 0x0800], [2, 0], [2, time], [2, date], [4, c], [4, data.length], [4, data.length], [2, name.length], [2, 0]];   // 0x0800: names in UTF-8
+    dir.push(rec([[4, 0x02014b50], [2, 20]].concat(meta, [[2, 0], [2, 0], [2, 0], [4, 0], [4, at]])), name);
+    const head = rec([[4, 0x04034b50]].concat(meta)); body.push(head, name, data); at += head.byteLength + name.length + data.length;
+  });
+  const size = dir.reduce((n, x) => n + x.byteLength, 0);
+  return new Blob(body.concat(dir, [rec([[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, size], [4, at], [2, 0]])]), { type: "application/zip" });
+}
+function srtFile(m, v) { return { name: safeName(m.name + " v" + v.v) + ".srt", text: srtText(srtCues(v.words)) }; }
+$("srt").onclick = () => {
+  const v = V(), all = withWords(), reel = mat.h > mat.w, m = mat; if (!words().length) return;
+  const items = [{ h: "Transkrypcja z czasami (SRT w pliku ZIP)" }, { t: reel ? "Ta rolka" : "Ten materiał", s: m.name.slice(0, 28) + (m.name.length > 28 ? "..." : ""),
+    f: () => saveFile(safeName(D.title + " - " + m.name + " v" + v.v + " SRT") + ".zip", zip([srtFile(m, v)])) }];
+  if (all.length > 1) { const what = reel ? "wszystkie rolki" : "wszystkie materiały";
+    items.push({ t: what[0].toUpperCase() + what.slice(1), s: "zbiorczy plik i " + all.length + (all.length < D.materials.length ? " z " + D.materials.length : "") + " osobnych",
+      f: () => saveFile(safeName(D.title + " - " + what + " SRT") + ".zip", zip([{ name: safeName("00 " + D.title + " - " + what) + ".srt", text: srtText(srtAll(all)) }].concat(all.map(x => srtFile(x.m, x.v))))) }); }
+  openMenu($("srt").getBoundingClientRect(), items);
+};
+
+// ---------- cover: a frame as PNG in full quality, and frames Claude proposes (face, smile) ----------
+function bestSrc(v, t) {   // the original file when it is on the page, else the review copy holding t
+  const fs = (v.dl || []).filter(d => d.src), o = fs.find(d => d.q === "oryginal") || fs[0];
+  if (o) return { src: o.src, t: t };
+  const c = v.chunks.find(c => t >= c.t0 && t < c.t0 + c.dur) || v.chunks[v.chunks.length - 1]; return { src: c.src, t: t - c.t0 };
+}
+function grabTo(src, t, use) { return grabAll(src, [t], use).then(r => r[0]); }
+function grabAll(src, ts, use) {   // the frames of src at the seconds ts, one after another: use(video) while a frame is on it
+  return new Promise((ok, no) => {
+    const x = document.createElement("video"); x.muted = true; x.preload = "auto"; x.playsInline = true; x.src = src; let done = false; const res = [];
+    const end = (f, a) => { if (done) return; done = true; clearTimeout(t1); clearTimeout(t2); try { f(a()); } catch (e) { no(e); } x.removeAttribute("src"); x.load(); };
+    const fail = () => end(no, () => new Error("nie wczytałem klatki"));
+    const go = () => { x.currentTime = Math.min(Math.max(0, ts[res.length]), Math.max(0, x.duration - 0.02)); };
+    const got = () => { if (done) return; clearTimeout(t1); try { res.push(use(x)); } catch (e) { end(no, () => e); return; } if (res.length < ts.length) go(); else end(ok, () => res); };
+    // a phone may load nothing before a play: a silent play and pause, then the seek again
+    const t1 = setTimeout(() => { x.play().then(() => { x.pause(); go(); }).catch(() => {}); }, 3000), t2 = setTimeout(fail, 25000 + 500 * ts.length);
+    x.addEventListener("error", fail, { once: true });
+    x.addEventListener("loadedmetadata", go, { once: true });
+    x.addEventListener("seeked", () => { if (x.readyState >= 2) got(); else x.addEventListener("loadeddata", got, { once: true }); });
+  });
+}
+function toBlob(c, type) {   // toDataURL, not toBlob: toBlob's callback can wait forever in a page the browser runs in the background
+  const u = c.toDataURL(type || "image/png", 0.85), bin = atob(u.slice(u.indexOf(",") + 1)), buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return new Blob([buf], { type: type || "image/png" });
+}
+function canvasOf(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+function grabCanvas(src, t, maxW) {
+  return grabTo(src, t, x => { const k = maxW ? Math.min(1, maxW / x.videoWidth) : 1, c = canvasOf(Math.round(x.videoWidth * k), Math.round(x.videoHeight * k));
+    c.getContext("2d").drawImage(x, 0, 0, c.width, c.height); return c; });
+}
+function grab(src, t, maxW, type) { return grabCanvas(src, t, maxW).then(c => toBlob(c, type)); }
+
+// ---------- cover window: the chosen frame with its layers switched off one by one, then the PNG ----------
+// v.cover (vsp render + vsp review build): "under" = the picture without layers (black where no layer ever is), a layer =
+// its colour on black next to its matte. Where a switched-off layer was, the frame is put together again from "under"
+// and the layers that stay; everywhere else it is the finished frame, untouched.
+// A layer that is not in the frame can be switched on too: it is taken from the nearest moment in which it is fully on (stillOf) and laid in its place in the stack.
+const cv = { open: false, f: 0, off: new Set(), on: new Set(), n: 0, pic: null, back: null };
+const FULL = "\n";   // cv.on: label + FULL = the whole state of a hook that is only partly in the frame (its logo stays, or it is fading)
+const CAPS = "Napisy", SHADE = "Cień pod napisami";
+function openCover(f) {
+  if (!V() || V().gone) { status("ta wersja nie ma podglądu"); return; }
+  setPlay(false); cv.open = true; cv.off = new Set(); cv.on = new Set(); cv.back = document.activeElement; $("cvmsg").textContent = ""; $("cvw").hidden = false; $("cvx").focus(); coverFrame(f);
+}
+function closeCover() { cv.open = false; cv.n++; cv.pic = null; $("cvw").hidden = true; $("cvc").width = 0; if (cv.back) cv.back.focus(); }
+function stepCover(d) { const f = Math.max(0, Math.min(frames() - 1, cv.f + d)); if (f !== cv.f) coverFrame(f); }
+let cvT = 0;
+function coverFrame(f) {
+  cv.f = f; const n = ++cv.n; cv.pic = null; $("cvtc").textContent = tcOf(f); $("cvsave").disabled = true; $("cvpic").classList.add("busy"); $("cvload").hidden = false; $("cvload").textContent = "Wczytuję klatkę...";
+  seekF(f); clearTimeout(cvT); cvT = setTimeout(() => {   // steps in a row: only the last one is loaded
+    layersAt(V(), f).then(p => {
+      if (n !== cv.n) return; cv.pic = p; coverList(); return coverShow().then(() => partOf(V(), p)).then(yes => { if (yes && cv.pic === p) coverList(); });
+    }).catch(e => { if (n === cv.n) $("cvload").textContent = "Nie wczytałem klatki. Spróbuj innej."; });
+  }, 120);
+}
+function layersAt(v, f) {   // the frame, the picture under its layers and the layers that are on it
+  const t = (f + 0.5) / fps(), s = bestSrc(v, t), c = v.cover, at = chunks => grabAt(chunks, t);
+  const live = c ? c.layers.map((l, i) => Object.assign({ i: i }, l)).filter(l => l.spans.some(p => t >= p[0] && t < p[1])) : [];
+  // hook B: its board may reach past the board of A, where "under" is black, so the picture under it is the frame of A without its layers
+  const under = () => c.from ? layersAt(c.from, f).then(p => { if (p.err) throw p.err; const x = canvasOf(1, 1); compose(p, new Set(p.ls.map(l => l.label)), x); return x; }) : at(c.under);
+  const layers = live.length ? Promise.all([under()].concat(live.map(l => at(l.chunks)))).then(([under, ...ls]) => ({ under: under, ls: ls.map((x, i) => split(x, c.stack, live[i])).filter(l => l.seen) })) : Promise.resolve(null);
+  // the frame alone is enough to save a cover: layers that did not load only lose their switches
+  return Promise.all([grabCanvas(s.src, s.t), layers.catch(() => ({ err: true }))]).then(([full, l]) => ({ full: full, under: l && l.under, ls: (l && l.ls) || [], err: l && l.err, add: new Map(), part: new Set() }));
+}
+function chunkAt(chunks, t) { return chunks.find(x => t >= x.t0 && t < x.t0 + x.dur) || chunks[chunks.length - 1]; }
+function grabAt(chunks, t) { const k = chunkAt(chunks, t); return grabCanvas(k.src, t - k.t0); }
+// how much of the picture a layer takes (0-1) at the seconds ts, read from its matte: [[t, area]]
+async function areas(l, stack, ts) {
+  const c = canvasOf(90, 160), g = c.getContext("2d", { willReadFrequently: true }), h = stack === "h", out = [], by = new Map();
+  ts.forEach(t => { const k = chunkAt(l.chunks, t); by.set(k, (by.get(k) || []).concat(t)); });
+  for (const [k, q] of by) { const r = await grabAll(k.src, q.map(t => t - k.t0), x => {
+    const w = x.videoWidth, hh = x.videoHeight; g.drawImage(x, h ? w / 2 : 0, h ? 0 : hh / 2, h ? w / 2 : w, h ? hh : hh / 2, 0, 0, 90, 160);
+    const d = g.getImageData(0, 0, 90, 160).data; let s = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 8) s += d[i]; return s / 255 / 14400; }); q.forEach((t, i) => out.push([t, r[i]])); }
+  return out;
+}
+const SEEN = 1e-4, scans = new WeakMap();   // scans: a layer -> its spans measured once: [{max, best: [seconds in which it is whole]}]
+function scan(l, stack) {
+  if (!scans.has(l)) scans.set(l, Promise.all(l.spans.map(([a, b]) => { const n = Math.min(60, Math.max(3, Math.ceil((b - a) / Math.min(1.5, Math.max(0.25, (b - a) / 12)))));
+    return areas(l, stack, Array.from({ length: n }, (_, i) => a + (b - a) * (i + 0.5) / n)).then(r => { const max = Math.max(...r.map(x => x[1])); return { max: max, best: r.filter(x => x[1] >= 0.95 * max).map(x => x[0]) }; }); }))
+    .catch(e => { scans.delete(l); throw e; }));
+  return scans.get(l);
+}
+const near = (ts, t) => ts.reduce((a, b) => Math.abs(b - t) < Math.abs(a - t) ? b : a);
+async function stillOf(v, name, f) {   // the second in which a layer is whole, nearest to frame f; null = it is never on
+  const c = v.cover, t = (f + 0.5) / fps(), snap = x => (Math.min(frames() - 1, Math.floor(x * fps())) + 0.5) / fps();
+  const of = n => c.layers.filter(l => l.label === n), caps = of(CAPS);
+  if ((name === CAPS || name === SHADE) && caps.length) {   // the nearest line, whole; the shade always comes from the same moment
+    const inside = x => x >= 0 && x < v.dur, ring = (a, b, s) => { const r = []; for (let d = a; d <= b; d += s) r.push(t - d, t + d); return [...new Set(r.filter(inside).map(snap))]; };
+    for (const ts of [ring(0, 2, 0.2), ring(2, v.dur, Math.max(0.5, v.dur / 60))]) { if (!ts.length) continue;
+      const r = (await Promise.all(caps.map(l => areas(l, c.stack, ts)))).reduce((a, b) => a.map((x, i) => [x[0], x[1] + b[i][1]])).filter(x => x[1] > SEEN);
+      if (r.length) { const t0 = near(r.map(x => x[0]), t), by = r.filter(x => Math.abs(x[0] - t0) < 0.7), max = Math.max(...by.map(x => x[1])); return near(by.filter(x => x[1] >= 0.9 * max).map(x => x[0]), t); } }
+    return null;
+  }
+  const all = (await Promise.all(of(name).map(l => scan(l, c.stack)))).flat(), max = Math.max(0, ...all.map(x => x.max));
+  return max <= SEEN ? null : snap(near(all.filter(x => x.max > SEEN).flatMap(x => x.best), t));
+}
+async function partOf(v, p) {   // hooks that are in this frame only in part
+  const c = v && v.cover; if (!c || p.err) return false;
+  for (const l of p.ls.filter(l => HOOK.test(l.label))) { const s = await scan(c.layers[l.i], c.stack).catch(() => []); if (l.area < 0.6 * Math.max(0, ...s.map(x => x.max))) p.part.add(l.label); }
+  return p.part.size > 0;
+}
+async function addLayers(v, p, f) {   // the layers switched on that are not in the frame -> p.add; returns the labels that did not load
+  const c = v.cover, bad = [];
+  for (const key of cv.on) { const name = key.replace(FULL, ""); if (p.add.has(key) || !c || p.err || (key === name && p.ls.some(l => l.label === name))) continue;
+    try { const t = await stillOf(v, name, f); if (t == null) throw 0;
+      const ls = await Promise.all(c.layers.map((l, i) => l.label === name && l.spans.some(s => t >= s[0] && t < s[1]) ? grabAt(l.chunks, t).then(x => split(x, c.stack, Object.assign({ i: i }, l))) : null));
+      p.add.set(key, { t: t, ls: ls.filter(l => l && l.seen) });
+    } catch (e) { bad.push(key); } }
+  return bad;
+}
+function coverShow() {   // load what is switched on, then draw. A newer frame or switch takes over
+  const p = cv.pic, n = cv.n, k = cv.k = (cv.k || 0) + 1; $("cvsave").disabled = true; $("cvpic").classList.add("busy"); $("cvload").hidden = false;
+  return addLayers(V(), p, cv.f).then(bad => {
+    if (n !== cv.n || k !== cv.k || cv.pic !== p) return; bad.forEach(x => cv.on.delete(x)); if (bad.some(x => x !== SHADE)) $("cvmsg").textContent = "Nie wczytałem tej warstwy. Spróbuj jeszcze raz.";
+    $("cvload").hidden = true; $("cvpic").classList.remove("busy"); $("cvsave").disabled = false; coverList(); coverDraw(); });
+}
+function split(x, stack, layer) {   // a layer file's frame -> its colour and its matte (as alpha)
+  const h = stack === "h", w = h ? x.width / 2 : x.width, hh = h ? x.height : x.height / 2, col = canvasOf(w, hh), al = canvasOf(w, hh);
+  const g = al.getContext("2d", { willReadFrequently: true }); g.drawImage(x, h ? w : 0, h ? 0 : hh, w, hh, 0, 0, w, hh);
+  const cg = col.getContext("2d", { willReadFrequently: true }); cg.drawImage(x, 0, 0, w, hh, 0, 0, w, hh);
+  const A = g.getImageData(0, 0, w, hh), C = cg.getImageData(0, 0, w, hh), a = A.data, d = C.data; let seen = 0, area = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    const m = a[i] < 4 ? 0 : a[i]; if (m > 8) { seen++; area += m; }   // compression noise is not a layer
+    a[i] = a[i + 1] = a[i + 2] = 0; a[i + 3] = m;
+    if (m) { d[i] = Math.min(255, d[i] * 255 / m); d[i + 1] = Math.min(255, d[i + 1] * 255 / m); d[i + 2] = Math.min(255, d[i + 2] * 255 / m); } d[i + 3] = m;   // stored as colour times alpha
+  }
+  g.putImageData(A, 0, 0); cg.putImageData(C, 0, 0); return { label: layer.label, i: layer.i, col: col, al: al, seen: seen > 20, area: area / 255 / (w * hh) };
+}
+function added(p) { return [...cv.on].filter(k => p.add.has(k) && (k.endsWith(FULL) ? p.part.has(k.slice(0, -1)) && !cv.off.has(k.slice(0, -1)) : !p.ls.some(l => l.label === k))); }
+function coverDraw() {
+  const p = cv.pic; if (!p) return; const on = added(p);
+  compose(p, new Set([...cv.off, ...on.filter(k => k.endsWith(FULL)).map(k => k.slice(0, -1))]), $("cvc"));
+  const c = $("cvc"), g = c.getContext("2d"), stay = p.ls.filter(l => !cv.off.has(l.label));
+  on.flatMap(k => p.add.get(k).ls).sort((a, b) => a.i - b.i).forEach(l => {   // the layers of the frame that lie above it stay above it
+    const x = canvasOf(c.width, c.height), q = x.getContext("2d"); q.drawImage(l.col, 0, 0, x.width, x.height); q.globalCompositeOperation = "source-atop";
+    stay.filter(s => s.i > l.i && !on.includes(s.label + FULL)).forEach(s => q.drawImage(s.col, 0, 0, x.width, x.height)); g.drawImage(x, 0, 0); });
+}
+function compose(p, gone, c) {   // the frame without the layers in "gone"
+  const w = p.full.width, h = p.full.height; c.width = w; c.height = h; const g = c.getContext("2d"); g.drawImage(p.full, 0, 0);
+  const off = p.ls.filter(l => gone.has(l.label)); if (!off.length) return;
+  const re = canvasOf(w, h), r = re.getContext("2d"); r.drawImage(p.under, 0, 0, w, h);
+  p.ls.forEach(l => { if (!gone.has(l.label)) r.drawImage(l.col, 0, 0, w, h); });
+  // where the layers that go were, a few pixels wider (compression leaves their outline around them)
+  const mk = canvasOf(w, h), m = mk.getContext("2d"), q = Math.max(2, Math.round(Math.min(w, h) / 180));
+  off.forEach(l => { for (let pass = 0; pass < 2; pass++) for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) m.drawImage(l.al, x * q, y * q, w, h); });
+  r.globalCompositeOperation = "destination-in"; r.drawImage(mk, 0, 0); g.drawImage(re, 0, 0);
+}
+function coverList() {
+  const box = $("cvlay"), p = cv.pic, c = V() && V().cover, focus = document.activeElement && document.activeElement.dataset.l; box.textContent = "";
+  if (!c || (p && p.err)) { box.append(el("h3", null, "Warstwy"), el("p", null, c ? "Nie wczytałem warstw tej klatki, więc zapiszesz ją tak, jak widać. Zamknij okno i spróbuj jeszcze raz." :
+    "Ta wersja nie ma osobnych warstw, więc zapiszesz klatkę tak, jak widać. Poproś agenta o nowy render, jeśli chcesz odznaczać napisy albo grafiki.")); return; }
+  box.appendChild(el("h3", null, "Warstwy na okładce"));
+  // the top layer first, as on a timeline; a layer that is not in this frame is off and comes from another moment when switched on
+  if (c.bare) box.append(el("p", null, "Plansza hooka B nie ma jeszcze osobnej warstwy. Żeby ją włączać i wyłączać, zapisz okładkę z pliku A albo poproś agenta o warstwę."));
+  [...new Set(c.layers.map(l => l.label))].reverse().forEach(name => {
+    const isHere = x => !!p && p.ls.some(l => l.label === x), here = isHere(name);
+    const row = (key, text, on, note, set) => { const lb = el("label", on ? null : "off"), i = el("input"); i.type = "checkbox"; i.dataset.l = key; i.checked = on; i.disabled = !p;
+      i.onchange = () => { set(i.checked); $("cvmsg").textContent = ""; coverList(); coverShow(); }; lb.append(i, el("span", null, text)); if (note) lb.appendChild(el("span", null, note)); box.appendChild(lb); if (focus === key) i.focus(); };
+    const from = key => cv.on.has(key) && p ? p.add.has(key) ? "z " + tcS(p.add.get(key).t * fps()) : "wczytuję..." : "";
+    const put = (x, on) => { if (on) { cv.off.delete(x); if (!isHere(x)) cv.on.add(x); } else { cv.on.delete(x); cv.on.delete(x + FULL); if (isHere(x)) cv.off.add(x); } };
+    row(name, name, here ? !cv.off.has(name) : cv.on.has(name), here ? "" : from(name) || "z innej chwili",
+      on => { put(name, on); if (name === CAPS && c.layers.some(l => l.label === SHADE)) put(SHADE, on); });   // the shade is there for the captions
+    if (here && p.part.has(name) && !cv.off.has(name)) row(name + FULL, "Cała plansza", cv.on.has(name + FULL), from(name + FULL) || "z innej chwili", on => cv.on[on ? "add" : "delete"](name + FULL));
+  });
+}
+$("cvx").onclick = closeCover; $("cvw").addEventListener("pointerdown", e => { if (e.target === $("cvw")) closeCover(); });
+$("cvb").onclick = e => stepCover(e.shiftKey ? -Math.round(fps()) : -1); $("cvf").onclick = e => stepCover(e.shiftKey ? Math.round(fps()) : 1);
+$("cvsave").onclick = () => {
+  if (!cv.pic) return; const gone = cv.pic.ls.filter(l => cv.off.has(l.label)).map(l => l.label.toLowerCase()).filter((x, i, a) => a.indexOf(x) === i && !(x === SHADE.toLowerCase() && a.includes(CAPS.toLowerCase())));
+  const plus = added(cv.pic).map(k => k.replace(FULL, "").toLowerCase()).filter((x, i, a) => !(x === SHADE.toLowerCase() && a.includes(CAPS.toLowerCase())));
+  status("zapisuję..."); saveFile(safeName(D.title + " - " + mat.name + " v" + ver + (hk === "b" ? " hook B" : "") + " okladka " + tcOf(cv.f).replace(/:/g, "-") + (gone.length ? " bez - " + gone.join(", ") : "") + (plus.length ? " z - " + plus.join(", ") : "")) + ".png", toBlob($("cvc")));
+};
+let sampler = null, coverCtl = null;
+$("cover").onclick = () => {
+  if (!sampler) { openCover(nowF()); return; }
+  const items = [{ t: "Okładka z tej klatki", s: tcOf(nowF()) + ", wybór warstw", f: () => openCover(nowF()) }];
+  items.push({ t: "Zaproponuj klatki (AI)", s: "uśmiech, dobry wyraz twarzy", f: suggestCovers });
+  openMenu($("cover").getBoundingClientRect(), items);
+};
+$("coverclose").onclick = () => { if (coverCtl) coverCtl.abort(); $("covers").hidden = true; };
+function suggestCovers() {
+  const v = V(); if (!v) return; const m0 = mat, v0 = ver;
+  $("covers").hidden = false; const box = $("coverlist"); box.textContent = ""; $("coverstate").textContent = "zbieram klatki...";
+  sampler.limits().then(lim => {
+    const n = Math.max(4, Math.min(12, (lim.images && lim.images.maxCount) || 8)), dur = v.dur, a = Math.min(1.5, dur * 0.1), b = dur - 0.5;
+    const ts = Array.from({ length: n }, (_, i) => a + (b - a) * (i + 0.5) / n);
+    return ts.reduce((p, t) => p.then(acc => { const c = v.chunks.find(c => t >= c.t0 && t < c.t0 + c.dur) || v.chunks[0];
+      return grab(c.src, t - c.t0, 480, "image/jpeg").then(bl => acc.concat([{ t: t, b: bl }])); }), Promise.resolve([]));
+  }).then(fr => {
+    $("coverstate").textContent = "Claude ogląda " + fr.length + " klatek...";
+    coverCtl = new AbortController();
+    const prompt = "Masz " + fr.length + " klatek z rolki wideo (pionowe 9:16), w kolejności, numerowanych od 0. Wybierz do 3 najlepszych na okładkę: " +
+      "twarz wyraźna i ostra, oczy otwarte (bez mrugnięcia), naturalny uśmiech albo wyrazista, pozytywna mina, usta nie w połowie słowa, nic nie zasłania twarzy. " +
+      "Odpowiedz tylko JSON: tablica obiektów {\"i\": numer klatki, \"why\": krótkie uzasadnienie po polsku, do 10 słów}, od najlepszej. Przykład: [{\"i\":4,\"why\":\"szczery uśmiech, oczy otwarte, ostra twarz\"}]";
+    return sampler.json(prompt, { images: fr.map(x => x.b), signal: coverCtl.signal }).then(res => ({ fr: fr, res: res }));
+  }).then(({ fr, res }) => {
+    if (mat !== m0 || ver !== v0) return;
+    const picks = (Array.isArray(res) ? res : []).filter(p => fr[+p.i]).slice(0, 3);
+    $("coverstate").textContent = picks.length ? "" : "brak dobrej klatki: przewiń i wybierz ręcznie";
+    picks.forEach(p => {
+      const x = fr[+p.i], f = Math.floor(x.t * fps()), cv = el("div", "cv"), img = el("img"); img.src = URL.createObjectURL(x.b); img.alt = "klatka " + tcOf(f);
+      img.onclick = () => { setPlay(false); seekF(f); };
+      const sv = el("button", null, "Wybierz"); sv.onclick = () => { if (mat !== m0 || ver !== v0) load(m0, v0, f); openCover(f); };
+      cv.append(img, el("p", "mono", tcOf(f)), el("p", null, String(p.why || "")), sv); box.appendChild(cv);
+    });
+  }).catch(e => {
+    if (e && e.code === "cancelled") return;
+    $("coverstate").textContent = { not_granted: "brak zgody na Claude w tym widoku", rate_limited: "limit: spróbuj później", images_unavailable: "ten widok nie wysyła obrazów" }[e && e.code] || "nie udało się (" + ((e && (e.code || e.message)) || "?") + ")";
+  });
+}
+
+// ---------- progress of the agent's work (db: progress/<id>, one document per step from vsp review JOB progress) ----------
+let request = null, work = null;
+const STALE = 20 * 60e3;   // no sign from the agent for this long: say so instead of pretending it works
+function working(mk) { return !!work && work.state === "run" && (work.marks || []).includes(mk.id) && Date.now() - new Date(work.at) < STALE; }
+function timeLeft(w) {   // the agent's estimate at its last sign, less the time since; rounded, it is only an estimate
+  if (typeof w.left !== "number") return "";
+  const m = w.left - (Date.now() - new Date(w.at)) / 6e4;
+  if (m < 1) return w.left < 1 ? "Zostało mniej niż minuta" : "Trwa dłużej, niż szacował agent";
+  const r = m < 10 ? Math.round(m) : Math.round(m / 5) * 5, h = Math.floor(r / 60);
+  return "Zostało około " + (h ? h + " godz." + (r % 60 ? " " + r % 60 + " min" : "") : r + " min");
+}
+function openProgress(on) { $("prog").hidden = !on; $("pgb").setAttribute("aria-expanded", on ? "true" : "false"); }
+function showProgress() {
+  const built = D && D.built ? new Date(String(D.built).replace(" ", "T")) : 0;   // a version built after the notes were sent answers them
+  const asked = request && request.at && (!work || request.at > work.at) && new Date(request.at) > built && Date.now() - new Date(request.at) < 48 * 36e5;
+  const btn = $("pgb"), box = $("prog"), old = asked ? request.at : work && work.at;
+  btn.hidden = !old; if (!old) { openProgress(false); return; }
+  const ol = $("pgsteps"); ol.textContent = $("pgl").textContent = ""; let part = 0, cls = "wait";
+  if (asked) { $("pgt").textContent = "Uwagi wysłane" + (request.count ? " (" + request.count + ")" : ""); $("pgs").textContent = "Agent jeszcze nie zaczął"; }
+  else {
+    const n = work.steps.length, k = work.step, fin = work.state === "done", stop = work.state === "fail", stale = !fin && !stop && Date.now() - new Date(old) > STALE;
+    cls = fin ? "done" : stop ? "fail" : stale ? "stale" : "run"; part = fin ? 1 : (k - 1 + (work.n ? Math.min(1, work.i / work.n) : 0)) / n;
+    $("pgt").textContent = (fin ? "Gotowe: " : stop ? "Praca stanęła: " : "Agent pracuje: ") + work.title;
+    $("pgs").textContent = stale ? "Brak nowych wieści od agenta" : (fin || stop) ? (work.note || "") : "";
+    if (cls === "run") $("pgl").textContent = timeLeft(work);
+    work.steps.forEach((t, i) => { const now = !fin && i + 1 === k;
+      ol.appendChild(el("li", fin || i + 1 < k ? "ok" : now ? "now" : null, t + (now && work.n ? " (" + work.i + " z " + work.n + ")" : "") + (now && !stop && work.note ? " - " + work.note : ""))); });
+  }
+  $("pga").textContent = "Ostatni sygnał: " + ago(old); box.className = btn.className = cls; $("pgr").style.strokeDashoffset = 100 - Math.round(100 * Math.max(part, cls === "wait" ? 0 : 0.06));
+}
+$("pgb").onclick = () => openProgress($("prog").hidden); $("pgx").onclick = () => { openProgress(false); $("pgb").focus(); };
+document.addEventListener("pointerdown", e => { if (!e.target.closest("#prog,#pgb")) openProgress(false); }, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape") openProgress(false); });
+setInterval(() => showProgress(), 30000);
+function goodWork(x) { return x && typeof x.at === "string" && typeof x.title === "string" && Array.isArray(x.steps) && x.step >= 1 && x.step <= x.steps.length; }
+function watchProgress() {
+  db.collection("progress").onSnapshot(snap => {
+    const all = snap.docs.map(d => d.data()).filter(goodWork).sort((a, b) => a.at < b.at ? 1 : -1), was = work && work.state + (work.marks || []).join();
+    work = all[0] || null; showProgress(); if (mat && was !== (work && work.state + (work.marks || []).join())) renderList();
+  }, () => {});
+  db.doc("requests/main").onSnapshot(s => { const x = s.data && s.data(); if (x && typeof x.at === "string") { request = { at: x.at, count: x.count }; showProgress(); } }, () => {});
+}
+
+// ---------- db ----------
+function dbMsg(t, cls) { dbState = t; $("db").textContent = t; $("db").className = cls || ""; }
+function connect() {
+  if (!window.claude || !window.claude.use) { dbMsg("brak bazy w tym widoku: uwagi zostają w tej przeglądarce", "err"); return; }
+  const timer = setTimeout(() => { if (!db) dbMsg("baza nie odpowiada: uwagi zostają w tej przeglądarce", "err"); }, 10000);
+  window.claude.use("db").then(d => {
+    clearTimeout(timer);
+    if (!d) { dbMsg("baza niedostępna: uwagi zostają w tej przeglądarce", "err"); return; }
+    db = d; dbMsg("łączę z bazą..."); watchProgress(); watchChoices(); watchAccepts(); watchHooks(); watchPubs();
+    db.collection("markers").onSnapshot(snap => {
+      if (snap.metadata && snap.metadata.fromCache && !snap.docs.length) return;
+      Object.keys(markers).forEach(k => { if (!pending[k]) delete markers[k]; });
+      snap.docs.forEach(s => { const x = s.data(); if (x && x.id && !pending[x.id]) markers[x.id] = Object.assign({}, x); });
+      Object.values(pending).forEach(save);
+      dbMsg("zapisane w bazie", "ok"); renderAll();
+    }, e => dbMsg("błąd bazy: " + (e && (e.code || e.message) || "?"), "err"));
+  }).catch(e => { clearTimeout(timer); dbMsg("błąd bazy: " + (e && (e.code || e.message) || "?"), "err"); });
+}
+
+// ---------- who is looking, saving files, asking Claude (each may be absent: the page works without them) ----------
+function caps() {
+  if (!window.claude || !window.claude.use) { $("dl").hidden = true; return; }
+  window.claude.use("user").then(u => { if (!u) return; user = u; return u.id().then(id => {
+    myId = id; if (id) { wantIds.add(id); resolveSoon(); }
+    if (id) Object.values(markers).forEach(mk => { if (!mk.by && pending[mk.id]) { mk.by = id; save(mk); } });   // written before we knew who
+    renderList();
+  }); }).catch(() => {});
+  window.claude.use("comments").then(cm => cm && cm.canSendToClaude().then(st => { canSend = st === "available"; if (mat) renderAll(); })).catch(() => {});
+  window.claude.use("downloads").then(d => { dls = d; if (!d) $("dl").title = "Pobieranie niedostępne w tym widoku"; }).catch(() => {});
+  window.claude.use("sample").then(sm => { if (!sm) return; sm.limits().then(l => { if (l && l.images) sampler = sm; }).catch(() => {}); }).catch(() => {});
+}
+
+// ---------- start ----------
+fetch("data.json", { cache: "no-store" }).then(r => r.json()).then(d => {
+  D = d; $("jobname").textContent = d.title || d.job; document.title = "Przegląd " + (d.title || d.job);
+  try { pending = JSON.parse(localStorage.getItem(LS + D.job + ":pending")) || {}; } catch (e) { pending = {}; }
+  Object.values(pending).forEach(m => markers[m.id] = m);
+  try { chPend = JSON.parse(localStorage.getItem(LS + D.job + ":choices")) || {}; } catch (e) { chPend = {}; }
+  Object.assign(choices, chPend);
+  if (d.title_style && d.title_style.font_data) new FontFace("TitleFont", Uint8Array.from(atob(d.title_style.font_data), c => c.charCodeAt(0)), { weight: "100 900" }).load().then(f => document.fonts.add(f)).catch(() => {});
+  try { hkPend = JSON.parse(localStorage.getItem(LS + D.job + ":hooks")) || {}; } catch (e) { hkPend = {}; }
+  Object.assign(hooks, hkPend);
+  try { accPend = JSON.parse(localStorage.getItem(LS + D.job + ":accepts")) || {}; } catch (e) { accPend = {}; }
+  Object.assign(accepts, accPend);
+  try { pubPend = JSON.parse(localStorage.getItem(LS + D.job + ":published")) || {}; } catch (e) { pubPend = {}; }
+  Object.assign(pubs, pubPend);
+  if (!d.materials.length) { $("empty").textContent = "Brak wyrenderowanych materiałów."; renderMats(); return; }
+  let start = null; try { start = JSON.parse(localStorage.getItem(LS + D.job + ":cur")); } catch (e) {}
+  const m = (start && d.materials.find(x => x.id === start.m)) || d.materials[0];
+  // a new build (a new version on the page) opens the newest version; otherwise the page comes back where it was
+  const v = (start && start.b === d.built && start.m === m.id && m.versions.some(x => x.v === start.v)) ? start.v : m.versions[m.versions.length - 1].v;
+  load(m, v, 0); requestAnimationFrame(loop); connect(); caps();
+}).catch(e => { $("empty").textContent = "Nie wczytałem data.json: " + (e && e.message || e); });
+}
+</script>
+</body>
+</html>

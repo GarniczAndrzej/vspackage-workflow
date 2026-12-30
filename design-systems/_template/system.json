@@ -1,0 +1,50 @@
+{
+  "name": "",
+  "description": "",
+  "extends": null,
+  "status": "draft",
+  "approved": null,
+  "formats": [
+    "9x16"
+  ],
+  "rules": [
+    "reels",
+    "captions",
+    "zooms",
+    "effects"
+  ],
+  "captions": {
+    "preset": null,
+    "from": "captions-kit"
+  },
+  "tracks": {},
+  "sound": {
+    "music": "",
+    "sfx_density": "",
+    "music_lane": [],
+    "sfx": [],
+    "music_query": "",
+    "sfx_map": {}
+  },
+  "ai": {
+    "budget_note": "",
+    "uses": []
+  },
+  "edit": {
+    "kind": "",
+    "hook_s": 3,
+    "gap_frames": 320
+  },
+  "zooms": {
+    "eyes": {},
+    "types": [],
+    "every_s": 0
+  },
+  "graphics": {
+    "tokens": {},
+    "components": []
+  },
+  "effects": {
+    "items": []
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "_note": "Słownik pisowni dla nagrań po polsku. 'from' = fraza na kilku słowach, 'regex' = jedno słowo; opcjonalnie 'lang'.",
+  "replace": [
+    {
+      "regex": "^z[wv](?:ibe?|ajb)[ck]od(?:e(?=[uo]))?((?:uj|ow)\\w*)$",
+      "to": "zvibecod\\1",
+      "_why": "NP17: zvibecodować przez v"
+    },
+    {
+      "regex": "^spi[wv]ot((?:uj|ow)\\w*)$",
+      "to": "spivot\\1",
+      "_why": "NP17: spivotować przez v"
+    }
+  ]
+}

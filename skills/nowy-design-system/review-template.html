@@ -1,0 +1,689 @@
+<title>Design system</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<!--FONT-->
+<style>
+/* Review sheet of a VSPackage design system: one dark edit-suite look like the storyboard (deliberately single
+   theme). Left: the areas of the edit; right: what the design system says about each; captions play live with
+   the same engine as the render (captions-kit/runtime.js). Accept writes approval/main in the artifact db. */
+:root {
+  --bg: #1c1c1e; --panel: #252527; --panel2: #2e2e31; --panel3: #38383c; --ink: #e6e6e8; --muted: #8e8e94; --line: #3a3a3e;
+  --accent: #e6a23c; --accent-ink: #1c1c1e; --ok: #5aa36f; --warn: #e0a84e; --err: #e05a4e;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.55 var(--f-body); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 60px; }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.eyebrow { font: 500 11px var(--f-mono); color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+h1 { font: 600 26px/1.15 var(--f-body); margin: 4px 0 6px; text-wrap: balance; }
+.desc { color: var(--muted); max-width: 62ch; margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chip { font: 500 11px var(--f-mono); padding: 2px 8px; border-radius: 3px; background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+.chip.test { color: var(--warn); border-color: #5a4a2a; }
+.chip.ok { color: var(--ok); border-color: #2f5a3a; }
+.grid { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 28px; margin-top: 22px; }
+nav { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); align-self: start; display: flex; flex-direction: column; gap: 2px; }
+nav a { color: var(--muted); text-decoration: none; padding: 5px 10px; border-radius: 4px; font-size: 13px; }
+nav a:hover { color: var(--ink); background: var(--panel2); }
+section { padding: 18px 0 8px; border-bottom: 1px solid var(--line); min-width: 0; }
+section > h2 { font: 600 12px var(--f-body); text-transform: uppercase; letter-spacing: .09em; color: var(--accent); margin: 0 0 8px; }
+.md h1, .md h2 { font: 600 17px/1.3 var(--f-body); margin: 8px 0 6px; color: var(--ink); text-transform: none; letter-spacing: 0; }
+.md h3, .md h4 { font: 600 14px var(--f-body); margin: 12px 0 4px; }
+.md p, .md li { max-width: 72ch; }
+.md p { margin: 6px 0; }
+.md ul { margin: 6px 0; padding-left: 20px; }
+.md code { font: 12.5px var(--f-mono); background: var(--panel2); padding: 0 4px; border-radius: 3px; }
+.md .empty { color: var(--muted); font-style: italic; }
+.tw { overflow-x: auto; margin: 8px 0; }
+table { border-collapse: collapse; font-size: 13px; min-width: 420px; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 500; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 13px; margin: 6px 0 10px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; font-family: var(--f-mono); font-size: 12.5px; overflow-wrap: anywhere; }
+/* captions preview */
+.cap { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 10px; }
+.stagebox { display: flex; flex-direction: column; gap: 8px; }
+.stage { position: relative; background: linear-gradient(160deg, #4b5866, #2b333d 60%, #20262d); border-radius: 4px; overflow: hidden; outline: 1px solid var(--line); }
+.stage .scaler { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.ctrl { display: flex; gap: 8px; align-items: center; }
+.btn { font: 500 12.5px var(--f-body); background: var(--panel3); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn:disabled { opacity: .5; cursor: default; }
+input[type=range] { accent-color: var(--accent); flex: 1 1 auto; min-width: 0; }
+.tcv { font: 12px var(--f-mono); color: var(--muted); min-width: 48px; text-align: right; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.seg button { font: 500 11.5px var(--f-body); background: var(--panel3); color: var(--muted); border: 0; padding: 4px 9px; cursor: pointer; }
+.seg button[aria-pressed="true"] { color: var(--accent); background: var(--panel2); }
+.note { color: var(--muted); font-size: 12.5px; }
+/* accept */
+.accept { margin-top: 26px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.accept h2 { margin: 0; font: 600 15px var(--f-body); }
+textarea { width: 100%; min-height: 64px; font: 13px var(--f-body); padding: 8px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); resize: vertical; }
+.status { font-size: 12.5px; color: var(--muted); }
+.status.ok { color: var(--ok); } .status.err { color: var(--err); }
+.problems { margin: 0; padding-left: 18px; font-size: 13px; }
+.problems .e { color: var(--err); } .problems .w { color: var(--warn); }
+/* visual demos: every area plays over a real frame of the material */
+.demos { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin-top: 12px; }
+.demos.wide { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.demo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.demo .stage { width: 100%; }
+.demo h3 { font: 600 13px var(--f-body); margin: 2px 0 0; }
+.demo p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.demo .par { font: 11px var(--f-mono); color: var(--muted); }
+.cam { position: absolute; inset: 0; will-change: transform; }
+.cam img, .cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ovl { position: absolute; inset: 0; pointer-events: none; }
+.safe { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(135deg, rgba(224,90,78,.28) 0 10px, rgba(224,90,78,.12) 10px 20px); display: none; }
+.showsafe .safe { display: block; }
+.bar { position: relative; height: 14px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
+.bar .ph { position: absolute; top: 0; bottom: 0; width: 2px; background: #e8473b; }
+.bar .mk { position: absolute; top: 2px; bottom: 2px; width: 2px; background: var(--accent); }
+.bar .lb { position: absolute; left: 6px; top: 0; font: 9.5px/14px var(--f-mono); color: var(--muted); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.toolbar label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.diagram { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; overflow-x: auto; }
+.trk { display: grid; grid-template-columns: 74px minmax(520px, 1fr); gap: 8px; align-items: center; }
+.trk b { font: 600 11px var(--f-mono); color: var(--muted); }
+.lane { position: relative; height: 26px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
+.blk { position: absolute; top: 3px; bottom: 3px; border-radius: 2px; font: 500 10.5px/18px var(--f-body); padding: 0 6px; white-space: nowrap; overflow: hidden; color: #fff; }
+.blk.v { background: #3f6c9c; } .blk.a { background: #3e7a52; } .blk.m { background: #6b4f9a; } .blk.s { background: #a0702a; } .blk.c { background: #8a8a90; color: #1c1c1e; } .blk.h { background: rgba(230,162,60,.25); border: 1px dashed var(--accent); color: var(--accent); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 10px 12px; font-size: 12.5px; }
+.card b { display: block; font-size: 13px; margin-bottom: 2px; }
+.refbox { position: relative; border-radius: 4px; overflow: hidden; outline: 1px dashed var(--muted); max-height: 220px; }
+.refbox img, .refbox video { width: 100%; max-height: 220px; object-fit: contain; background: #000; display: block; }
+.reflab { position: absolute; left: 6px; top: 6px; font: 500 10px var(--f-mono); background: rgba(0,0,0,.7); color: var(--ink); padding: 1px 6px; border-radius: 3px; text-transform: uppercase; letter-spacing: .06em; }
+.pick { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--accent); cursor: pointer; }
+.pick input { accent-color: var(--accent); }
+details.fb summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+details.fb[open] summary { color: var(--accent); }
+details.fb textarea { margin-top: 4px; min-height: 52px; font-size: 12.5px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 860px) { .grid { grid-template-columns: 1fr; } nav { position: static; flex-direction: row; flex-wrap: wrap; } .cap { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">VSPackage · design system montażu</div>
+      <h1 id="name">Design system</h1>
+      <p class="desc" id="desc"></p>
+      <div class="chips" id="chips"></div>
+    </div>
+    <a class="btn primary" href="#akcept" style="text-decoration:none">Przejdź do akceptu</a>
+  </header>
+  <div class="grid">
+    <nav id="nav" aria-label="Obszary"></nav>
+    <main id="main"></main>
+  </div>
+  <div class="accept" id="akcept">
+    <h2>Akcept</h2>
+    <ul class="problems" id="problems"></ul>
+    <p class="status" id="fbstatus">Pod każdym podglądem jest pole "Co nie gra?": agent czyta te uwagi i poprawia design system przed akceptem.</p>
+    <label for="note" class="note">Uwagi ogólne (opcjonalnie).</label>
+    <textarea id="note" placeholder="Np. napisy wyżej, mniej zbliżeń..."></textarea>
+    <div class="ctrl"><button class="btn primary" id="ok" type="button">Akceptuję design system</button><span class="status" id="status">Łączę z zapisem...</span></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="runtime.js"></script>
+<script src="gk.js"></script>
+<script>
+(function () {
+  "use strict";
+  var FB = { notes: {}, choices: {} }, fbRef = null, fbTimer = null, fbInputs = [];
+  function saveFB() {
+    var st = $("fbstatus"); if (!fbRef) { if (st) st.textContent = "Uwagi zostają tylko w tej przeglądarce: przekaż je agentowi w rozmowie."; return; }
+    clearTimeout(fbTimer); if (st) { st.textContent = "zapisuję uwagi..."; st.className = "status"; }
+    fbTimer = setTimeout(function () {
+      fbRef.set({ version: D.version, notes: FB.notes, choices: FB.choices, at: new Date().toISOString() })
+        .then(function () { if (st) { st.textContent = "Uwagi i wybory zapisane: " + Object.keys(FB.notes).filter(function (k) { return (FB.notes[k] || "").trim(); }).length + " uwag, " + Object.keys(FB.choices).length + " wyborów."; st.className = "status ok"; } })
+        .catch(function (e) { if (st) { st.textContent = "Nie zapisano uwag (" + ((e && e.code) || "błąd") + ")."; st.className = "status err"; } });
+    }, 700);
+  }
+  var D = null, docRef = null, state = { approved: false, note: "" }, tl = null, playing = false, t0 = 0, raf = 0, fmt = null;
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  function orphan(t) { return /^\p{L}$/u.test(String(t).trim()); }   // NP6: a one-letter word never ends a line
+  // Sample captions with the preset's split rules (same rules as vsp captions cues, simplified timing).
+  function sampleCues(P) {
+    var sp = P.split, text = D.sample[(P.lang || "pl")] || D.sample.pl, words = [], t = 0.4;
+    // a preset with its own emphasis font: one word of the sample is marked like "Wyróżnij" in the storyboard (word.x)
+    var em = P.emphasis && P.emphasis.family ? ((D.sample_em || {})[P.lang || "pl"] || (D.sample_em || {}).pl || "") : "";
+    text.split(" ").forEach(function (w) { var d = 0.16 + 0.035 * w.length, wd = { t: w, s: t, e: t + d };
+      if (em && w.replace(/[.,!?:;]+$/, "").toLowerCase() === em.toLowerCase()) wd.x = true;
+      words.push(wd); t += d + 0.07 + (/[.!?]$/.test(w) ? 0.45 : 0); });
+    var cues = [], cur = [];
+    function close() {
+      if (!cur.length) return;
+      var all = cur.map(function (w) { return w.t; }).join(" "), lines = [cur];
+      if (sp.max_lines > 1 && all.length > sp.line_chars && cur.length > 1) {
+        var best = 1e9, cut = 0;   // NP6: never break after a one-letter word (w, z, i...)
+        for (var k = 1; k < cur.length; k++) { if (orphan(cur[k - 1].t)) continue; var a = cur.slice(0, k).map(function (w) { return w.t; }).join(" ").length, b = all.length - a - 1, sc = Math.max(a, b) + (a > b ? 0.5 : 0); if (sc < best) { best = sc; cut = k; } }
+        if (cut) lines = [cur.slice(0, cut), cur.slice(cut)];
+      }
+      cues.push({ id: "s" + cues.length, lines: lines, start: cur[0].s - sp.lead, end: cur[cur.length - 1].e + sp.hold });
+      cur = [];
+    }
+    words.forEach(function (w) {
+      if (cur.length) { var p = cur[cur.length - 1], chars = cur.concat([w]).map(function (x) { return x.t; }).join(" ").length;
+        if (cur.length >= sp.max_words || chars > sp.max_chars || w.e - cur[0].s > sp.max_dur || w.s - p.e >= sp.gap_break || /[.!?]$/.test(p.t)) {
+          var carry = cur.length > 1 && orphan(p.t) ? [cur.pop()] : []; close(); cur = carry; } }   // NP6: "w" opens the next cue
+      cur.push(w);
+    });
+    close();
+    cues.forEach(function (c, i) { if (cues[i + 1]) c.end = Math.min(c.end, cues[i + 1].start - 0.04); c.end = Math.max(c.end, c.start + sp.min_dur); });
+    return { cues: cues, total: t + 0.6 };
+  }
+  var total = 0;
+  function mountCaptions(box) {
+    var C = D.captions, f = fmt, size = C.formats[f] || [1080, 1920], P = CaptionsKit.resolve(C.preset, f), s = sampleCues(P);
+    total = s.total;
+    var stage = box.querySelector(".stage"), maxW = Math.min(box.clientWidth || 300, size[0] > size[1] ? 640 : 300), k = maxW / size[0];
+    stage.style.width = Math.round(size[0] * k) + "px"; stage.style.height = Math.round(size[1] * k) + "px";
+    stage.textContent = "";
+    var sc = el("div", "scaler"); sc.style.width = size[0] + "px"; sc.style.height = size[1] + "px"; sc.style.transform = "scale(" + k + ")";
+    var root = el("div", "ck"); root.id = "ckprev"; sc.appendChild(root); stage.appendChild(sc);
+    var go = function () { tl = CaptionsKit.mount(root, s.cues, P, { W: size[0], H: size[1], manage: true }); seek(0.9); };
+    if (document.fonts && document.fonts.load) document.fonts.load(P.font.weight + " 40px \"" + P.font.family + "\"").then(go, go); else go();
+  }
+  function seek(t) { t = Math.max(0, Math.min(total, t)); if (tl) tl.seek(t, false); $("scrub").value = String(t / total * 1000); $("tcv").textContent = t.toFixed(1) + " s"; t0 = t; }
+  function loop(ts0, from) { cancelAnimationFrame(raf); var start = null; var f = function (ts) { if (!playing) return; if (start == null) start = ts; var t = from + (ts - start) / 1000; if (t >= total) { t = 0; start = ts; from = 0; } seek(t); raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); }
+  function play() { playing = !playing; $("play").textContent = playing ? "Pauza" : "Odtwórz"; if (playing) loop(0, t0 >= total - 0.05 ? 0 : t0); }
+
+
+  // ---------- visual demos (zooms, graphics, effects, edit, sound, AI) ----------
+  var REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function fmtOf() { return D.formats[0] || "9x16"; }
+  function sizeOf(f) { return D.sizes[f] || (f === "16x9" ? [1920, 1080] : f === "1x1" ? [1080, 1080] : [1080, 1920]); }
+  // A stage at native pixels, scaled to its box: cam (the frame, zoomable) + ovl (graphics, never zoomed: ZB1).
+  function stageFor(f, box) {
+    var sz = sizeOf(f), st = el("div", "stage"), sc = el("div", "scaler"), cam = el("div", "cam"), ovl = el("div", "ovl");
+    st.style.aspectRatio = sz[0] + " / " + sz[1];
+    sc.style.width = sz[0] + "px"; sc.style.height = sz[1] + "px";
+    var clip = D.refs["clip-" + f], ref = D.refs[f] || D.refs[Object.keys(D.refs).filter(function (k) { return /^\d+x\d+$/.test(k); })[0]];
+    if (clip) { var vd = el("video"); vd.src = clip; vd.muted = true; vd.loop = true; vd.playsInline = true; vd.autoplay = !REDUCED; vd.setAttribute("muted", ""); vd.setAttribute("playsinline", ""); if (ref) vd.poster = ref; cam.appendChild(vd); if (!REDUCED) vd.play().catch(function () {}); }
+    else if (ref) { var im = el("img"); im.src = ref; im.alt = ""; cam.appendChild(im); }
+    var eyes = ((D.zooms || {}).eyes || {})[f] || [0.5, 0.36];
+    cam.style.transformOrigin = (eyes[0] * 100) + "% " + (eyes[1] * 100) + "%";
+    sc.appendChild(cam); sc.appendChild(ovl);
+    if (f === "9x16") { var a = el("div", "safe"); a.style.top = "0"; a.style.height = "220px"; var b = el("div", "safe"); b.style.bottom = "0"; b.style.height = (sz[1] * 0.2) + "px"; sc.appendChild(a); sc.appendChild(b); }
+    st.appendChild(sc); box.appendChild(st);
+    var fits = [];
+    var fitScale = function () { var k = st.clientWidth / sz[0]; sc.style.transform = "scale(" + k + ")"; if (k > 0) fits.forEach(function (fn) { fn(k); }); };
+    requestAnimationFrame(fitScale); window.addEventListener("resize", fitScale);
+    return { st: st, sc: sc, cam: cam, ovl: ovl, W: sz[0], H: sz[1], u: Math.min(sz[0], sz[1]) / 1080, f: f,
+      k: function () { return (st.clientWidth || sz[0]) / sz[0]; },     // display px per native px
+      onFit: function (fn) { fits.push(fn); } };                        // called with k after layout and on resize
+  }
+  // Easing names from the measurements (easeOutCubic...) -> GSAP; GSAP names pass unchanged.
+  var EASE_FAM = { Quad: "power1", Cubic: "power2", Quart: "power3", Quint: "power4", Sine: "sine", Expo: "expo", Circ: "circ", Back: "back", Elastic: "elastic", Bounce: "bounce" };
+  function easeOf(name, fallback) {
+    if (!name) return fallback || "none";
+    var m = /^ease(InOut|In|Out)(Quad|Cubic|Quart|Quint|Sine|Expo|Circ|Back|Elastic|Bounce)$/.exec(name);
+    if (m) return EASE_FAM[m[2]] + "." + { In: "in", Out: "out", InOut: "inOut" }[m[1]];
+    return { linear: "none", "in": "power2.in", out: "power2.out", "in-out": "power2.inOut" }[name] || name;
+  }
+  function bar(box, len, marks, label) {
+    var b = el("div", "bar"); if (label) b.appendChild(el("span", "lb", label));
+    (marks || []).forEach(function (m) { var x = el("div", "mk"); x.style.left = (m / len * 100) + "%"; b.appendChild(x); });
+    var ph = el("div", "ph"); b.appendChild(ph); box.appendChild(b);
+    return function (tl) { tl.fromTo(ph, { left: "0%" }, { left: "100%", duration: len, ease: "none" }, 0); };
+  }
+  function demoCard(grid, title, desc, par, item, area) {
+    var d = el("div", "demo"); grid.appendChild(d);
+    item = item || {};
+    var key = area + ":" + (item.id || title);
+    if (item.ref && D.refs[item.ref] && item.kind !== "clone") {   // the reference this element was built from, next to our version
+      var rb = el("div", "refbox"), src = D.refs[item.ref], m = /\.(mp4|mov)$/.test(src) ? el("video") : el("img");
+      m.src = src; if (m.tagName === "VIDEO") { m.muted = true; m.loop = true; m.playsInline = true; m.setAttribute("muted", ""); m.setAttribute("playsinline", ""); if (!REDUCED) { m.autoplay = true; m.play().catch(function () {}); } } else m.alt = "referencja";
+      rb.appendChild(m); rb.appendChild(el("span", "reflab", "referencja")); d.appendChild(rb);
+    }
+    var holder = el("div"); d.appendChild(holder);
+    if (item.from) par = (par ? par + " · " : "") + "wspólne z " + item.from;
+    d.appendChild(el("h3", null, title)); if (desc) d.appendChild(el("p", null, desc)); if (par) d.appendChild(el("div", "par", par));
+    if (item.group) {
+      var lab = el("label", "pick"), r = el("input"); r.type = "radio"; r.name = "g-" + item.group; r.value = item.id;
+      r.checked = (FB.choices[item.group] || D.choices[item.group]) === item.id;
+      r.addEventListener("change", function () { if (r.checked) { FB.choices[item.group] = item.id; saveFB(); } });
+      lab.appendChild(r); lab.appendChild(document.createTextNode("wybieram ten wariant")); d.appendChild(lab);
+      fbInputs.push(function () { r.checked = (FB.choices[item.group] || D.choices[item.group]) === item.id; });
+    }
+    var det = el("details", "fb"), sum = el("summary", null, "Co nie gra?"), ta = el("textarea");
+    ta.placeholder = "Opisz, co tu jest nie OK (np. za wolno, inny kolor, jak w referencji o 0:12)"; ta.value = FB.notes[key] || "";
+    ta.setAttribute("aria-label", "Uwagi: " + title);
+    ta.addEventListener("input", function () { FB.notes[key] = ta.value; sum.textContent = ta.value.trim() ? "Uwaga zapisana" : "Co nie gra?"; saveFB(); });
+    if (ta.value.trim()) { det.open = true; sum.textContent = "Uwaga zapisana"; }
+    fbInputs.push(function () { if (document.activeElement !== ta) { ta.value = FB.notes[key] || ""; if (ta.value.trim()) det.open = true; } });
+    det.appendChild(sum); det.appendChild(ta); d.appendChild(det);
+    return { d: d, holder: holder };
+  }
+  function run(tl) { if (REDUCED) { tl.pause(tl.duration() * 0.6); } else tl.play(); return tl; }
+  // A graphics-kit demo: it starts once the fonts and files of graphics-kit
+  // are in (GraphicsKit.ready, at most 20 s), so no font swaps in the middle of the motion, and it plays only while its
+  // stage is on screen (every demo drawing at once made the page drop frames and the motion stutter).
+  function runGraphic(tl, S) {
+    if (REDUCED) return run(tl);
+    var go = false, seen = !window.IntersectionObserver, vd = S.cam.querySelector("video");
+    var start = function () { go = true; if (seen) tl.play(); };
+    var rd = window.GraphicsKit && GraphicsKit.ready ? GraphicsKit.ready() : null;
+    Promise.race([rd || Promise.resolve(), new Promise(function (r) { setTimeout(r, 20000); })]).then(start, start);
+    if (window.IntersectionObserver) new IntersectionObserver(function (es) {
+      es.forEach(function (e) { seen = e.isIntersecting;
+        if (seen) { if (go) tl.play(); if (vd && vd.paused) vd.play().catch(function () {}); } else { tl.pause(); if (vd) vd.pause(); } });
+    }, { rootMargin: "160px" }).observe(S.st);
+    return tl;
+  }
+  function T() { return D.graphics && D.graphics.tokens || {}; }
+  function plate(text, size, opts) {
+    var t = T(), e = el("div"); e.textContent = text;
+    e.style.cssText = "position:absolute;font-family:'" + (t.font || "sans-serif") + "',system-ui,sans-serif;font-weight:" + (t.weight || 800) + ";font-size:" + size + "px;line-height:1.1;color:" + (opts && opts.color || t.fg || "#fff") + ";" + (opts && opts.css || "");
+    return e;
+  }
+
+  function zoomDemos(sec) {
+    var Z = D.zooms || {}, types = Z.types || [];
+    if (!types.length) return;
+    var grid = el("div", "demos"); sec.appendChild(grid);
+    types.forEach(function (z) {
+      var c = demoCard(grid, z.label, (z.when ? "Kiedy: " + z.when + ". " : "") + (z.how || ""),
+        z.kind === "push" ? "skala " + z.from + " -> " + z.to + ", " + z.dur + " s, " + z.ease
+          : "skala x" + z.scale + (z.kind === "punch" && z.dur ? ", " + z.dur + " s, " + (z.ease || "") : ""), z, "zoom");
+      var S = stageFor(fmtOf(), c.holder), len = 4.8, tl = gsap.timeline({ repeat: -1, paused: true }), mk = [];
+      if (z.kind === "punch" && z.dur) {   // measured punch: animated with its curve, then a hard cut back
+        tl.set(S.cam, { scale: 1 }, 0).to(S.cam, { scale: z.scale, duration: z.dur, ease: easeOf(z.ease, "power2.out") }, 1.6).set(S.cam, { scale: 1 }, 3.6); mk = [1.6, 3.6]; }
+      else if (z.kind === "punch") { tl.set(S.cam, { scale: 1 }, 0).set(S.cam, { scale: z.scale }, 1.6).set(S.cam, { scale: 1 }, 3.6); mk = [1.6, 3.6]; }
+      else if (z.kind === "jump") { tl.set(S.cam, { scale: 1 }, 0).set(S.cam, { scale: z.scale }, 1.2).set(S.cam, { scale: 1 }, 2.4).set(S.cam, { scale: z.scale }, 3.6); mk = [1.2, 2.4, 3.6]; }
+      else { len = Math.max(z.dur + 1, 4); tl.fromTo(S.cam, { scale: z.from }, { scale: z.to, duration: z.dur, ease: easeOf(z.ease, "sine.inOut") }, 0.4); }
+      tl.set({}, {}, len);
+      bar(c.holder, len, mk, z.kind === "push" ? "bez cięcia" : "cięcia")(tl);
+      run(tl);
+    });
+  }
+
+  function graphicComp(g, S) {   // the same engine as the render and the storyboard (graphics-kit/runtime.js)
+    var tl = gsap.timeline({ repeat: -1, paused: true });
+    var items = g.kind === "list" ? (g.items || []) : null;
+    var len = g.demo_dur || 3.5;   // the length of its demo scene
+    var inner = GraphicsKit.mount(S.ovl, [Object.assign({}, g, { id: g.id || "g", start: 0.4, end: 0.4 + len,
+      at: items ? items.map(function (x, i) { return 0.5 + i * 0.7; }) : [] })], T(), { W: S.W, H: S.H, logo: D.refs.logo, assets: "assets/", cam: S.cam,
+        roto: D.refs["roto-" + S.f] ? { src: D.refs["roto-" + S.f], layout: "side-by-side" } : null });   // behind_subject: colour | mask of the person in one film
+    inner.paused(false);
+    if (g.under === "blur-cien") {   // Resolve clones under the graphic, same start and length (base episode: effects blur-cien)
+      underLayers(S).forEach(function (u) { S.ovl.insertBefore(u, S.ovl.firstChild);
+        tl.set(u, { autoAlpha: 0 }, 0).set(u, { autoAlpha: 1 }, 0.4).set(u, { autoAlpha: 0 }, 0.4 + len); });
+    }
+    tl.add(inner, 0).set({}, {}, len + 0.9);
+    return tl;
+  }
+  // Blur (Adjustment Clip, Fusion Gaussian Blur in an Ellipse) and shadow (Fusion Composition: black Background in an Ellipse, Level 0.551).
+  // Fusion units: centre y from the bottom as a fraction of height, ellipse size and soft edge as a fraction of width.
+  function underLayers(S) {
+    function ell(cy, w, h, soft) {
+      var rx = w * S.W / 2, ry = h * S.W / 2, s = soft * S.W / 2;
+      return { g: "ellipse " + (rx + s) + "px " + (ry + s) + "px at " + (S.W / 2) + "px " + (S.H * (1 - cy)) + "px", p: Math.max(0, (rx - s) / (rx + s) * 100) };
+    }
+    var b = ell(0.031, 0.627, 0.150, 0.1055), c = ell(0.035, 0.693, 0.318, 0.2);
+    var blur = el("div"), mask = "radial-gradient(" + b.g + ", #000 " + b.p + "%, transparent 100%)";
+    blur.style.cssText = "position:absolute;inset:0;backdrop-filter:blur(" + (2.5 * S.W / 1920) + "px);-webkit-backdrop-filter:blur(" + (2.5 * S.W / 1920) + "px);-webkit-mask-image:" + mask + ";mask-image:" + mask + ";";
+    var shade = el("div");
+    shade.style.cssText = "position:absolute;inset:0;background:radial-gradient(" + c.g + ", rgba(0,0,0,0.551) " + c.p + "%, rgba(0,0,0,0) 100%);";
+    return [shade, blur];   // inserted in reverse: blur lowest, then shadow, then the graphic
+  }
+  function graphicsDemos(sec) {
+    var G = D.graphics || {}, comps = G.components || [];
+    if (!comps.length) return;
+    var t = T(), tb = el("div", "toolbar"), lab = el("label"), cb = el("input"); cb.type = "checkbox"; cb.id = "safe-toggle";
+    lab.appendChild(cb); lab.appendChild(document.createTextNode("pokaż pasy bez grafik (RL1: górne 220 px i dolne 20% w 9:16)")); tb.appendChild(lab);
+    tb.appendChild(el("span", null, "tokeny: tło " + (t.bg || "-") + " · tekst " + (t.fg || "-") + " · akcent " + (t.accent || "-") + " · font " + (t.font || "-") + " " + (t.weight || "")));
+    sec.appendChild(tb);
+    var grid = el("div", "demos"); sec.appendChild(grid);
+    cb.addEventListener("change", function () { grid.classList.toggle("showsafe", cb.checked); });
+    comps.forEach(function (g) { var c = demoCard(grid, g.label, g.note || "", g.kind + (g.group ? " · wariant do wyboru: " + g.group : ""), g, "graphics");
+      if (g.kind === "clone") { cloneStage(g, c.holder); return; }
+      var S = stageFor(fmtOf(), c.holder); runGraphic(graphicComp(g, S), S); });
+  }
+
+  // An element copied 1:1 from the user's Resolve projects (DRT clone): no imitation, the preview is the clip from a finished episode.
+  function cloneStage(item, box) {
+    var sz = sizeOf(fmtOf()), st = el("div", "stage"), src = D.refs[item.ref];
+    st.style.aspectRatio = sz[0] + " / " + sz[1];
+    if (src) { var m = /\.(mp4|mov)$/.test(src) ? el("video") : el("img"); m.src = src; m.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;";
+      if (m.tagName === "VIDEO") { m.muted = true; m.loop = true; m.playsInline = true; m.setAttribute("muted", ""); m.setAttribute("playsinline", ""); if (!REDUCED) { m.autoplay = true; m.play().catch(function () {}); } } else m.alt = "";
+      st.appendChild(m); }
+    st.appendChild(el("span", "reflab", item.clone_label || "klon 1:1 z Resolve · wycinek z odcinka"));
+    box.appendChild(st);
+  }
+  // Paper with a grid (tokens.grid[format] px, tokens.grid_line); hairlines stay at least 1 px on the scaled preview.
+  function paperGrid(node, S) {
+    var t = T(), sp = (t.grid || {})[S.f] || 60, col = t.grid_line || "rgba(19,22,23,0.18)";
+    node.style.backgroundColor = t.paper || "#F2F1EB";
+    S.onFit(function (k) { var w = Math.max(1, 1 / k);
+      node.style.backgroundImage = "linear-gradient(to right, " + col + " " + w + "px, transparent " + w + "px), linear-gradient(to bottom, " + col + " " + w + "px, transparent " + w + "px)";
+      node.style.backgroundSize = sp + "px " + sp + "px"; });
+  }
+  // Headline type of the tokens: 6.7% H in 16:9, 6% W in 9:16, tracking -4%.
+  function textCss(t, S) {
+    return "font-family:'" + (t.font || "sans-serif") + "',system-ui,sans-serif;font-weight:" + (t.weight || 500) + ";font-size:" + Math.round(S.W > S.H ? 0.067 * S.H : 0.06 * S.W) +
+      "px;line-height:1.0;letter-spacing:-0.04em;";
+  }
+  var GRAIN = "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\")";
+  function rgbaOf(hex, a) {
+    var h = String(hex || "#ffffff").replace("#", ""); if (h.length === 3) h = h.replace(/(.)/g, "$1$1");
+    var n = parseInt(h.slice(0, 6), 16); return "rgba(" + (n >> 16 & 255) + "," + (n >> 8 & 255) + "," + (n & 255) + "," + a + ")";
+  }
+  // Live gradient of the tokens: a paper base with soft blobs of the token colours that keep
+  // flowing. Every blob is a plain tween on the demo's timeline (no callbacks, no clock), so a paused or scrubbed preview
+  // shows the same frame for the same time. Returns a native-size box (W x H) to place in a stage layer.
+  function liveGradient(S, tl, len, opts) {
+    var t = T(), o = opts || {}, box = el("div"), Dm = Math.max(S.W, S.H);
+    var cols = o.colors || [t.accent || "#C6C3EE", t.sky || "#C0E4ED", t.mint || "#D3F2DE"];
+    box.style.cssText = "position:absolute;left:0;top:0;width:" + S.W + "px;height:" + S.H + "px;overflow:hidden;background:" + (o.base || t.paper || "#F2F1EB") + ";";
+    // [colour, centre x, centre y (fractions of the frame), diameter (fraction of the long side), path dx, dy, scale swing]
+    [[cols[0], 0.14, 0.20, 0.85, 0.20, 0.14, 0.18], [cols[1], 0.86, 0.16, 0.80, -0.18, 0.20, -0.14], [cols[2 % cols.length], 0.64, 0.92, 0.95, -0.16, -0.18, 0.16],
+     [cols[0], 0.28, 0.96, 0.70, 0.22, -0.10, -0.12], [cols[1], 0.50, 0.52, 0.55, -0.12, 0.12, 0.20]].forEach(function (b, i) {
+      var d = b[3] * Dm, n = el("div"), sh = o.phase || 0, k = i % 2 ? -1 : 1;
+      n.style.cssText = "position:absolute;left:" + (b[1] * S.W - d / 2) + "px;top:" + (b[2] * S.H - d / 2) + "px;width:" + d + "px;height:" + d + "px;border-radius:50%;" +
+        "background:radial-gradient(circle at 50% 50%, " + rgbaOf(b[0], 1) + " 0%, " + rgbaOf(b[0], 0.92) + " 34%, " + rgbaOf(b[0], 0) + " 69%);";
+      box.appendChild(n);
+      // a closed loop over the demo length: the blob drifts out and comes back, the scale breathes
+      var dx = b[4] * S.W * (o.amp || 1), dy = b[5] * S.H * (o.amp || 1), sc = b[6] * (o.amp || 1);
+      tl.fromTo(n, { x: 0, y: 0, scale: 1 }, { keyframes: { x: [0, dx, dx * 0.35 * k, 0], y: [0, dy * 0.5, dy, 0], scale: [1, 1 + sc, 1 - sc * 0.5, 1], easeEach: "sine.inOut" },
+        duration: len, ease: "none" }, sh);
+    });
+    if (o.grain !== 0) {   // static fine grain, only on the hero gradient
+      var gr = el("div"); gr.style.cssText = "position:absolute;inset:0;opacity:" + (o.grain == null ? 0.12 : o.grain) + ";mix-blend-mode:overlay;background-image:" + GRAIN + ";";
+      S.onFit(function (k) { gr.style.backgroundSize = (180 / k) + "px " + (180 / k) + "px"; }); box.appendChild(gr);
+    }
+    return box;
+  }
+  function effectDemos(sec) {
+    var E = D.effects || {}, items = E.items || [];
+    if (!items.length) return;
+    var grid = el("div", "demos"); sec.appendChild(grid);
+    items.forEach(function (fx) {
+      var c = demoCard(grid, fx.label, fx.note || "", fx.kind + (fx.group ? " · wariant do wyboru: " + fx.group : ""), fx, "effects");
+      if (fx.kind === "clone") { cloneStage(fx, c.holder); return; }
+      if (window.GraphicsKit && GraphicsKit.KINDS && GraphicsKit.KINDS[fx.kind]) {   // an effect drawn by graphics-kit (e.g. particles_transition): over the camera
+        var SG = stageFor(fmtOf(), c.holder); runGraphic(graphicComp(fx, SG), SG); return; }
+      var S = stageFor(fmtOf(), c.holder), tl = gsap.timeline({ repeat: -1, paused: true }), len = 3.6, mk = [1.6];
+      var t = T(), fps = fx.fps || (D.edit && D.edit.fps) || 30;
+      if (fx.kind === "zoom_through") {
+        // Motion through the cut: the shot never stands (slow push), accelerates into the cut
+        // (ease-in, ~11 fr), the first frame after the cut is already moving, then brakes in the same direction (ease-out)
+        // and keeps drifting; motion blur 2-3 frames around the cut.
+        var a = 1.0, od = fx.out_dur || 0.36, os = fx.out_scale || 1.15, cut = a + od, K = fx.cut_scale || 1.35, mb = 1.5 / fps, blur = 10 * S.u;
+        var idur = fx.in_dur || 0.6, is = fx.in_scale || 1.155, run0 = 1 + (is - 1) * 0.25, pre = 1 + 0.004 * a, post = 1.0;   // 25 % of the move already done on the first frame
+        len = cut + idur + post + 0.3;
+        tl.set(S.cam, { scale: 1, x: 0, filter: "blur(0px)" }, 0)
+          .to(S.cam, { scale: pre, duration: a, ease: "none" }, 0)                                  // drift before the push
+          .to(S.cam, { scale: pre * os, duration: od, ease: easeOf(fx.out_ease, "power2.in") }, a)
+          .to(S.cam, { filter: "blur(" + blur + "px)", duration: mb, ease: "none" }, cut - mb)
+          .set(S.cam, { scale: K * run0, x: -0.06 * S.W }, cut)
+          .to(S.cam, { scale: K * is, duration: idur, ease: easeOf(fx.in_ease, "circ.out") }, cut)
+          .to(S.cam, { filter: "blur(0px)", duration: mb, ease: "none" }, cut)
+          .to(S.cam, { scale: K * is * 1.012, duration: post + 0.3, ease: "none" }, cut + idur);     // keeps drifting after braking
+        mk = [a, cut];
+      }
+      else if (fx.kind === "panel_slide") {
+        // Side panel: the edge comes in expo.inOut to 49 % W in 0.70 s, its tail never stops, then
+        // power4.in over the whole width in 0.48 s; zoom on every layer (camera -3 % in 1.4 s, panel +0.8 %), the line settles left.
+        var grad = fx.bg === "gradient", zoom = !!fx.zoom || grad;
+        var pw = fx.width || 0.49, dr = fx.drift || 0.015, pin = fx.in_dur || 0.70, pdr = fx.drift_dur || 0.42, pout = fx.out_dur || 0.48, p0 = 0.6;
+        var pOut = p0 + pin + pdr, pFull = pOut + pout, hold = 0.9;
+        len = pFull + hold;
+        var pan = el("div"), inner = el("div"), ptx = el("div");
+        pan.style.cssText = "position:absolute;left:0;top:0;bottom:0;width:0;overflow:hidden;";
+        inner.style.cssText = "position:absolute;left:0;top:0;width:" + S.W + "px;height:" + S.H + "px;transform-origin:25% 50%;";
+        if (grad) inner.appendChild(liveGradient(S, tl, len, { phase: 0 }));
+        else paperGrid(inner, S);
+        ptx.textContent = fx.text || fx.label || "";
+        var prow = el("div");   // vertical centring without a CSS transform on the line (GSAP owns its x/y)
+        prow.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;";
+        ptx.style.cssText = "position:relative;margin-left:" + (0.07 * S.W) + "px;width:" + ((pw - 0.12) * S.W) + "px;" + textCss(t, S) + "color:" + (t.ink || "#131617") + ";";
+        prow.appendChild(ptx); inner.appendChild(prow); pan.appendChild(inner); S.ovl.appendChild(pan);
+        tl.set(pan, { width: 0 }, 0).set(S.cam, { scale: 1, x: 0 }, 0)
+          .to(pan, { width: pw * S.W, duration: pin, ease: easeOf(fx.in_ease, "expo.inOut") }, p0)
+          .to(pan, { width: (pw + dr) * S.W, duration: pdr, ease: "none" }, p0 + pin)            // the tail: ~1.5 px/fr at 1080p
+          .to(pan, { width: S.W, duration: pout, ease: easeOf(fx.out_ease, "power4.in") }, pOut);
+        if (zoom) {
+          // camera: slow pull-back -3 % with a pan right over ~1.4 s, then a slight push back (+0.8 %) under the full panel
+          tl.to(S.cam, { scale: 0.97, x: 0.02 * S.W, duration: 1.4, ease: "none" }, p0 - 0.3)
+            .to(S.cam, { scale: 0.978, x: 0.026 * S.W, duration: len - (p0 + 1.1), ease: "none" }, p0 + 1.1);
+          // panel content: +0.8 % zoom that never stops; the line comes in from the right and settles left (power2.out),
+          // then rides left with the opening panel (power3.inOut) and rises just before the cut back
+          tl.fromTo(inner, { scale: 1 }, { scale: 1.008, duration: 0.8, ease: "none" }, p0 + 0.24)
+            .to(inner, { scale: 1.022, duration: len - (p0 + 1.04), ease: "none" }, p0 + 1.04)
+            .fromTo(ptx, { x: 40 * S.u, y: 0 }, { x: 0, duration: 0.8, ease: "power2.out" }, p0 + 0.24)
+            .to(ptx, { x: -0.03 * S.W, duration: 0.84, ease: "power3.inOut" }, pOut + 0.08)
+            .to(ptx, { y: -20 * S.u, duration: 0.16, ease: "power2.in" }, len - 0.16);
+        } else {
+          tl.to(S.cam, { x: 0.06 * S.W, duration: pin, ease: easeOf(fx.in_ease, "expo.inOut") }, p0).to(S.cam, { x: 0.075 * S.W, duration: pdr, ease: "none" }, p0 + pin);
+        }
+        mk = [p0, pOut];
+      }
+      else if (fx.kind === "frame_in_frame" || fx.kind === "card_shrink") {   // the frame shrinks into a 1 px outlined card with square corners
+        var fin = fx.kind === "frame_in_frame", bgl = el("div"), f0 = fin ? 1.0 : 0.8, ggrad = fx.bg === "gradient";
+        var fdur = fx.dur || (fin ? (/inOut/i.test(fx.ease || "") ? 1.0 : 0.88) : (fx.flash || ggrad ? 1.16 : 1.2)), tail = 1.2;
+        len = f0 + fdur + tail;
+        bgl.style.cssText = "position:absolute;inset:0;overflow:hidden;";
+        if (ggrad) bgl.appendChild(liveGradient(S, tl, len, { phase: 0 }));
+        else if (fin) { var sky = fx.bg_image || (t.sky_images || [])[0], skyl = el("div");
+          skyl.style.cssText = "position:absolute;inset:0;transform-origin:50% 50%;background:" + (sky ? "url('assets/" + String(sky).split("/").pop() + "') center / cover no-repeat, " : "") +
+            "linear-gradient(180deg, " + (t.sky || "#C0E4ED") + ", " + (t.accent || "#C6C3EE") + " 55%, " + (t.paper || "#F2F1EB") + ");";
+          bgl.appendChild(skyl);
+          // the background behind the frame is alive too (layers drift on their own): slow pull-back and pan
+          tl.fromTo(skyl, { scale: 1.06, x: 0 }, { scale: 1.0, x: -0.015 * S.W, duration: len, ease: "sine.inOut" }, 0); }
+        else paperGrid(bgl, S);
+        S.sc.insertBefore(bgl, S.cam); S.cam.style.transformOrigin = "50% 50%";
+        var stroke = fx.stroke || (fin ? t.paper || "#F2F1EB" : t.ink || "#131617");
+        var fs = fx.scale || (fin ? 0.59 : 0.69), fe = easeOf(fx.ease, fin ? "power3.in" : "circ.out"), edge = el("div");
+        // the outline follows the card's edge as its own box (no callbacks: seek-safe), a hairline on the scaled preview
+        edge.style.cssText = "position:absolute;left:0;top:0;right:0;bottom:0;box-sizing:border-box;border:1px solid " + stroke + ";pointer-events:none;";
+        S.onFit(function (k) { edge.style.borderWidth = Math.max(1, 1 / k) + "px"; });
+        S.sc.insertBefore(edge, S.ovl);
+        var ins = function (s) { return { left: (1 - s) / 2 * S.W, right: (1 - s) / 2 * S.W, top: (1 - s) / 2 * S.H, bottom: (1 - s) / 2 * S.H }; };
+        var s1 = fx.jump || (fin ? 1 : (fx.flash || ggrad ? 0.845 : 1)), sEnd = fs * (fin ? 0.985 : 0.985);
+        tl.set(S.cam, { scale: 1 }, 0).set(edge, Object.assign(ins(1), { autoAlpha: 0 }), 0).set(edge, { autoAlpha: 1 }, f0);
+        if (s1 < 1) tl.set(S.cam, { scale: s1 }, f0).set(edge, ins(s1), f0);   // the first frame is already at 0.845
+        tl.to(S.cam, { scale: fs, duration: fdur, ease: fe }, f0).to(edge, Object.assign(ins(fs), { duration: fdur, ease: fe }), f0)
+          // never stands: a slow shrink continues after the move (-0.1 % per frame)
+          .to(S.cam, { scale: sEnd, duration: tail, ease: "none" }, f0 + fdur).to(edge, Object.assign(ins(sEnd), { duration: tail, ease: "none" }), f0 + fdur);
+        if (fx.flash) {   // a short flash at the start: paper colour, 2 frames up, out in ~0.24 s
+          var fl = el("div"); fl.style.cssText = "position:absolute;inset:0;background:" + (fx.flash_color || t.paper || "#F2F1EB") + ";opacity:0;pointer-events:none;";
+          S.sc.insertBefore(fl, S.ovl);
+          tl.set(fl, { opacity: 0 }, 0).to(fl, { opacity: 1, duration: 2 / fps, ease: "power1.in" }, f0 - 2 / fps).to(fl, { opacity: 0, duration: 0.24, ease: "power2.out" }, f0 + 1 / fps);
+        }
+        mk = [f0, f0 + fdur];
+      }
+      else if (fx.kind === "gradient_wash") {   // a wave of the gradient (live blobs, fine grain) rises from the bottom and covers the frame
+        var cols = fx.colors || [t.accent || "#C6C3EE", t.sky || "#C0E4ED", t.mint || "#D3F2DE"], wv = el("div"), w0 = 1.0, wd = fx.dur || 0.96;
+        len = w0 + wd + 1.4;
+        var wmask = "radial-gradient(ellipse 80% 40% at 50% 40%, #000 60%, transparent 100%), linear-gradient(to bottom, transparent 40%, #000 40%)";
+        wv.style.cssText = "position:absolute;left:" + (-0.25 * S.W) + "px;width:" + (1.5 * S.W) + "px;top:0;height:" + (1.6 * S.H) + "px;overflow:hidden;" +
+          "-webkit-mask-image:" + wmask + ";mask-image:" + wmask + ";";
+        // the live gradient fills the wave: stretched to the wave box, its blobs keep flowing while the wave rises and after
+        var lg = liveGradient({ W: 1.5 * S.W, H: 1.6 * S.H, onFit: S.onFit }, tl, len, { colors: cols, base: cols[1] || cols[0], grain: fx.grain == null ? 0.16 : fx.grain, amp: 1.2 });
+        // the leading band of the wave in the strongest token colour(a saturated arc leads, softer colours follow)
+        var band = el("div"); band.style.cssText = "position:absolute;inset:0;background:linear-gradient(to bottom, " + rgbaOf(cols[0], 0) + " 24%, " + rgbaOf(cols[0], 1) + " 31%, " + rgbaOf(cols[0], 0.85) + " 40%, " + rgbaOf(cols[0], 0) + " 58%);";
+        lg.insertBefore(band, lg.lastChild);
+        wv.appendChild(lg); S.ovl.appendChild(wv);
+        tl.set(wv, { y: S.H }, 0).to(wv, { y: -0.5 * S.H, duration: wd, ease: easeOf(fx.ease, "power2.out") }, w0)
+          .to(wv, { y: -0.56 * S.H, duration: len - w0 - wd, ease: "none" }, w0 + wd);   // keeps rising slowly: nothing stands
+        mk = [w0];
+      }
+      else if (fx.kind === "cut") { tl.set(S.cam, { scale: 1, x: 0 }, 0).set(S.cam, { scale: 1.35, x: -0.06 * S.W }, 1.6); }
+      else if (fx.kind === "flash") { var w = el("div"); w.style.cssText = "position:absolute;inset:0;background:#fff;opacity:0;"; S.ovl.appendChild(w);
+        tl.set(S.cam, { scale: 1 }, 0).fromTo(w, { opacity: 0 }, { opacity: 1, duration: 0.06 }, 1.54).set(S.cam, { scale: 1.2 }, 1.6).to(w, { opacity: 0, duration: 0.3 }, 1.62); }
+      else if (fx.kind === "whip") { tl.set(S.cam, { x: 0, filter: "blur(0px)" }, 0).to(S.cam, { x: -0.5 * S.W, filter: "blur(18px)", duration: 0.16, ease: "power2.in" }, 1.44)
+          .set(S.cam, { x: 0.5 * S.W, scale: 1.2 }, 1.6).to(S.cam, { x: 0, filter: "blur(0px)", duration: 0.2, ease: "power2.out" }, 1.6).set(S.cam, { scale: 1 }, len - 0.01); }
+      else if (fx.kind === "shake") { tl.set(S.cam, { x: 0, y: 0 }, 0); [[14, -10], [-12, 8], [9, 12], [-6, -6], [3, 4], [0, 0]].forEach(function (p, i) { tl.to(S.cam, { x: p[0] * S.u, y: p[1] * S.u, duration: 0.05, ease: "none" }, 1.6 + i * 0.05); }); }
+      else if (fx.kind === "broll") { var bp = el("div"); bp.style.cssText = "position:absolute;left:0;right:0;top:0;height:50%;background:linear-gradient(135deg,#2b4a6b,#6b4f9a);display:flex;align-items:center;justify-content:center;";
+        bp.appendChild(plate("B-ROLL / STOCK", 48 * S.u, { css: "position:relative;opacity:.85;letter-spacing:.06em;" })); S.ovl.appendChild(bp);
+        tl.fromTo(bp, { yPercent: -100 }, { yPercent: 0, duration: 0.35, ease: "power3.out" }, 0.8).to(bp, { yPercent: -100, duration: 0.3, ease: "power2.in" }, 2.8); mk = [0.8, 2.8]; }
+      else { mk = []; var nl = el("span", "reflab", "brak podglądu dla rodzaju " + fx.kind); S.st.appendChild(nl); }   // honest: no imitation
+      tl.set({}, {}, len);
+      bar(c.holder, len, mk, "")(tl);
+      run(tl);
+    });
+  }
+
+  function editDiagram(sec) {
+    var e = D.edit || {}; if (!e.kind) return;
+    var dg = el("div", "diagram"), fps = e.fps || 25, total;
+    function lane(name, blocks, tot) { var r = el("div", "trk"); r.appendChild(el("b", null, name)); var l = el("div", "lane");
+      blocks.forEach(function (b) { var x = el("div", "blk " + b.c, b.t || ""); x.style.left = (b.a / tot * 100) + "%"; x.style.width = Math.max(0.6, (b.b - b.a) / tot * 100) + "%"; x.title = b.t || ""; l.appendChild(x); });
+      r.appendChild(l); dg.appendChild(r); }
+    if (e.kind === "reels") {
+      var gap = (e.gap_frames || 320) / fps, reels = [42, 55, 38], v = [], a = [], h = [], t0 = 0;
+      reels.forEach(function (d, i) { h.push({ a: t0, b: t0 + (e.hook_s || 3), c: "h", t: "hook" }); v.push({ a: t0, b: t0 + d, c: "v", t: "rolka " + (i + 1) }); a.push({ a: t0, b: t0 + d, c: "a", t: "" }); t0 += d + (i < reels.length - 1 ? gap : 0); });
+      total = t0; lane("hook", h, total); lane("V1", v, total); lane("A1", a, total);
+      dg.appendChild(el("p", "note", "Rolki jedna po drugiej na jednym timelinie, odstęp " + (e.gap_frames || 320) + " kl. (RL2); hook w pierwszych " + (e.hook_s || 3) + " s."));
+    } else if (e.kind === "episode" && (e.blocks || []).length) {   // the episode's real structure, in seconds (from the reference)
+      total = e.blocks.reduce(function (m, b) { return Math.max(m, b.b); }, 0);
+      var lanes = []; e.blocks.forEach(function (b) { if (lanes.indexOf(b.lane) < 0) lanes.push(b.lane); });
+      lanes.forEach(function (ln) { lane(ln, e.blocks.filter(function (b) { return b.lane === ln; }).map(function (b) { return { a: b.a, b: b.b, c: b.c || "v", t: b.t }; }), total); });
+      if (e.note) dg.appendChild(el("p", "note", e.note));
+    } else if (e.kind === "episode") {
+      total = 300; var cuts = [48, 121, 207], v2 = [], last = 0;
+      cuts.concat([total]).forEach(function (c, i) { v2.push({ a: last, b: c - (i < cuts.length ? 1.5 : 0), c: "v", t: "część " + (i + 1) }); last = c; });
+      lane("V1", v2, total); lane("cięcia", cuts.map(function (c) { return { a: c - 1.5, b: c, c: "s", t: "pomyłka" }; }), total);
+      dg.appendChild(el("p", "note", "Odcinek w całości; wycinamy tylko jawne pomyłki (PZ3), pauzy zostają (OG1)."));
+    } else if (e.kind === "ads") {
+      total = 30; lane("V1", [{ a: 0, b: 3, c: "h", t: "hook" }, { a: 3, b: 11, c: "v", t: "podejście A" }, { a: 11, b: 21, c: "v", t: "podejście B" }, { a: 21, b: 30, c: "v", t: "CTA" }], total);
+      dg.appendChild(el("p", "note", "Użytkownik układa najlepsze podejścia; 9:16, reformat 1:1 na żądanie (RL4)."));
+    }
+    sec.appendChild(dg);
+  }
+  function soundDiagram(sec) {
+    var s = D.sound || {}; if (!s.sfx && !s.music_lane) return;
+    var dg = el("div", "diagram"), tot = Math.max(20, (s.music_lane || []).reduce(function (m, x) { return Math.max(m, x.b); }, 0), (s.sfx || []).reduce(function (m, x) { return Math.max(m, x.at + 1); }, 0));
+    function lane(name, blocks) { var r = el("div", "trk"); r.appendChild(el("b", null, name)); var l = el("div", "lane");
+      blocks.forEach(function (b) { var x = el("div", "blk " + b.c, b.t || ""); x.style.left = (b.a / tot * 100) + "%"; x.style.width = Math.max(1.2, (b.b - b.a) / tot * 100) + "%"; x.title = b.t || ""; l.appendChild(x); });
+      r.appendChild(l); dg.appendChild(r); }
+    lane("A1 dialog", [{ a: 0, b: 20, c: "a", t: "mowa" }]);
+    if (s.music_lane) lane(s.music_track || "A5 muzyka", s.music_lane.map(function (m) { return { a: m.a, b: m.b, c: "m", t: m.t }; }));
+    if (s.sfx) lane("A2 SFX", s.sfx.map(function (x) { return { a: x.at, b: x.at + 0.6, c: "s", t: x.label }; }));
+    dg.appendChild(el("p", "note", "Wszystko na 0 dB, bez duckingu i miksu (DZ5, OG2): poziomy ustawia użytkownik w Resolve."));
+    sec.appendChild(dg);
+  }
+  function aiCards(sec) {
+    var a = D.ai || {}; if (!(a.uses || []).length) return;
+    var cards = el("div", "cards");
+    a.uses.forEach(function (u) { var c = el("div", "card"); c.appendChild(el("b", null, u.label)); c.appendChild(document.createTextNode((u.service || "") + (u.note ? " · " + u.note : ""))); cards.appendChild(c); });
+    sec.appendChild(cards);
+  }
+
+  function captionVariants(sec) {
+    var C = D.captions, vs = C.variants || [];
+    if (!vs.length) return;
+    sec.appendChild(el("p", "note", "Warianty animacji napisów do wyboru (ten sam preset, inna animacja). Wybór trafia do design systemu."));
+    var grid = el("div", "demos"); sec.appendChild(grid);
+    vs.forEach(function (v) {
+      var c = demoCard(grid, v.label, v.note || "", Object.keys(v.anim || {}).map(function (k) { return k + ": " + v.anim[k]; }).join(", "), { id: v.id, group: "captions", ref: v.ref }, "captions");
+      var f = fmtOf(), S = stageFor(f, c.holder), raw = CaptionsKit.merge(C.preset, v), P = CaptionsKit.resolve(raw, f), smp = sampleCues(P);
+      var root = el("div", "ck"); root.id = "ckv-" + v.id; S.ovl.appendChild(root);
+      var go = function () {
+        var tl = CaptionsKit.mount(root, smp.cues, P, { W: S.W, H: S.H, manage: true });
+        tl.set({}, {}, smp.total); tl.repeat(-1); run(tl);
+      };
+      if (document.fonts && document.fonts.load) document.fonts.load(P.font.weight + " 40px \"" + P.font.family + "\"").then(go, go); else go();
+    });
+  }
+  function captionsSection(sec) {
+    var C = D.captions;
+    if (!C) { sec.appendChild(el("p", "note", D.captions_note || "Design system nie ma jeszcze presetu napisów: job zatrzyma się na etapie napisów (NP5).")); return; }
+    var kv = el("dl", "kv");
+    [["preset", C.name + " (" + C.from + ")"], ["opis", C.label || "-"]].forEach(function (r) { kv.appendChild(el("dt", null, r[0])); kv.appendChild(el("dd", null, r[1])); });
+    sec.appendChild(kv);
+    if (C.temporary) sec.appendChild(el("p", "note", "Preset przykładowy z captions-kit: tylko do testów, zostanie usunięty."));
+    var cap = el("div", "cap"), box = el("div", "stagebox"), stage = el("div", "stage"); box.appendChild(stage);
+    var ctrl = el("div", "ctrl"), pb = el("button", "btn", "Odtwórz"); pb.id = "play"; pb.type = "button"; pb.addEventListener("click", play);
+    var sr = el("input"); sr.type = "range"; sr.id = "scrub"; sr.min = "0"; sr.max = "1000"; sr.value = "0"; sr.setAttribute("aria-label", "Przewiń podgląd napisów");
+    sr.addEventListener("input", function () { playing = false; $("play").textContent = "Odtwórz"; seek(+sr.value / 1000 * total); });
+    var tv = el("span", "tcv", "0.0 s"); tv.id = "tcv";
+    ctrl.appendChild(pb); ctrl.appendChild(sr); ctrl.appendChild(tv); box.appendChild(ctrl);
+    var fmts = Object.keys(C.formats); fmt = fmts[0];
+    if (fmts.length > 1) { var sg = el("div", "seg"); fmts.forEach(function (f) { var b = el("button", null, f.replace("x", ":")); b.type = "button"; b.setAttribute("aria-pressed", f === fmt ? "true" : "false");
+      b.addEventListener("click", function () { fmt = f; sg.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); }); mountCaptions(box); }); sg.appendChild(b); }); box.appendChild(sg); }
+    cap.appendChild(box);
+    var side = el("div", "note"); side.textContent = "Podgląd gra tym samym silnikiem co render (captions-kit), na przykładowym zdaniu. Czasy słów w jobie pochodzą z timeline'u po readbacku, a tekst i podział na linie poprawiasz w storyboardzie (tor V2).";
+    cap.appendChild(side); sec.appendChild(cap);
+    setTimeout(function () { mountCaptions(box); captionVariants(sec); }, 0);
+  }
+
+  function render() {
+    $("name").textContent = D.name; $("desc").textContent = D.description || "";
+    var ch = $("chips");
+    [[D.test ? "testowy" : "", "test"], [D.status === "approved" ? "zaakceptowany" : "szkic", D.status === "approved" ? "ok" : ""],
+     [D.extends ? "rozszerza " + D.extends : "", ""], [D.formats.map(function (f) { return f.replace("x", ":"); }).join(" · "), ""],
+     ["zasady: " + D.rules.join(", "), ""]].forEach(function (c) { if (c[0]) ch.appendChild(el("span", "chip " + c[1], c[0])); });
+    var nav = $("nav"), main = $("main");
+    D.sections.forEach(function (s) {
+      var a = el("a", null, s.title); a.href = "#" + s.id; nav.appendChild(a);
+      var sec = el("section"); sec.id = s.id; sec.appendChild(el("h2", null, s.title));
+      var md = el("div", "md"); md.innerHTML = s.html; sec.appendChild(md);   // html generated by vsp ds page from the design system's own files
+      if (s.id === "captions") captionsSection(sec);
+      if (s.id === "edit") editDiagram(sec);
+      if (s.id === "zooms") zoomDemos(sec);
+      if (s.id === "graphics") graphicsDemos(sec);
+      if (s.id === "effects") effectDemos(sec);
+      if (s.id === "ai") aiCards(sec);
+      if (s.id === "sound") soundDiagram(sec);
+      if (s.id === "sound" && (D.sound.music || D.sound.sfx_density)) { var kv = el("dl", "kv"); [["muzyka", D.sound.music], ["gęstość SFX", D.sound.sfx_density]].forEach(function (r) { if (r[1]) { kv.appendChild(el("dt", null, r[0])); kv.appendChild(el("dd", null, r[1])); } }); sec.appendChild(kv); }
+      main.appendChild(sec);
+    });
+    var pr = $("problems");
+    D.errors.forEach(function (e) { pr.appendChild(el("li", "e", "Błąd: " + e)); });
+    D.warnings.forEach(function (w) { pr.appendChild(el("li", "w", w)); });
+    if (D.errors.length) { $("ok").disabled = true; }
+  }
+
+  function showState(saved) {
+    var s = $("status"), b = $("ok");
+    if (D.errors.length) { s.textContent = "Najpierw błędy w design systemie."; s.className = "status err"; return; }
+    if (!docRef) { s.textContent = "Zapis niedostępny w tym widoku: zaakceptuj w rozmowie z agentem."; b.disabled = true; return; }
+    if (saved && saved.approved && saved.version === D.version) { s.textContent = "Zaakceptowane i zapisane. Agent może ruszyć z jobem."; s.className = "status ok"; b.textContent = "Zaakceptowane"; b.disabled = true; }
+    else { s.textContent = saved && saved.version !== D.version && saved.approved ? "Akcept dotyczył poprzedniej wersji: zaakceptuj ponownie." : "Czeka na akcept."; s.className = "status"; b.disabled = false; }
+  }
+  function accept() {
+    var b = $("ok"), s = $("status"); b.disabled = true; s.textContent = "Zapisuję..."; s.className = "status";
+    var body = { approved: true, version: D.version, name: D.name, note: $("note").value || "", at: new Date().toISOString() };
+    var attempt = function (n) {
+      docRef.set(body).then(function () { return docRef.get(); }).then(function (snap) { showState(snap.exists ? snap.data() : null); })
+        .catch(function (e) { if (n < 1 && e && e.code === "unavailable") setTimeout(function () { attempt(n + 1); }, 800 + Math.random() * 400);
+          else { s.textContent = "Nie zapisano (" + ((e && e.code) || "błąd") + "). Zaakceptuj w rozmowie z agentem."; s.className = "status err"; b.disabled = false; } });
+    };
+    attempt(0);
+  }
+
+  function start(data) {
+    D = data;
+    var gg = (D.graphics && D.graphics.tokens || {}).google;   // graphics fonts, when they differ from the captions preset's (loaded by vsp ds page)
+    if (gg && (!D.captions || D.captions.google !== gg)) { var lk = document.createElement("link"); lk.rel = "stylesheet";
+      lk.href = "https://fonts.googleapis.com/css2?family=" + gg + "&display=swap"; document.head.appendChild(lk); }
+    render();
+    $("ok").addEventListener("click", accept);
+    var timer = setTimeout(function () { showState(null); }, 10000);
+    if (window.claude && window.claude.use) {
+      window.claude.use("db").then(function (db) {
+        if (!db) { clearTimeout(timer); showState(null); return; }
+        docRef = db.doc("approval/main"); fbRef = db.doc("feedback/main");
+        fbRef.get().then(function (snap) { var d = snap.exists ? snap.data() : null; if (d) { FB.notes = d.notes || {}; FB.choices = d.choices || {}; fbInputs.forEach(function (f) { f(); }); } }).catch(function () {});
+        docRef.get().then(function (snap) { clearTimeout(timer); var d = snap.exists ? snap.data() : null; if (d && d.note) $("note").value = d.note; showState(d); })
+          .catch(function () { clearTimeout(timer); docRef = null; showState(null); });
+      });
+    } else { clearTimeout(timer); showState(null); }
+  }
+  fetch("data.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(start)
+    .catch(function (e) { $("desc").textContent = "Nie udało się wczytać data.json (" + e.message + ")."; });
+})();
+</script>

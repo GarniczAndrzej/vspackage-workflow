@@ -1,0 +1,21 @@
+     <Element>
+      <Sm2TiGenerator DbId="6a6a5bea-f7eb-4e4f-aa50-c305229f784a">
+       <FieldsBlob>0000000200000019800a03a80100121100000024789c6366606420040000b20005</FieldsBlob>
+       <PrettyType>Adjustment Clip</PrettyType>
+       <Name>Adjustment Clip</Name>
+       <Start>0</Start>
+       <Duration>125</Duration>
+       <LinkedItemSync/>
+       <WasDisbanded>false</WasDisbanded>
+       <MarkersBA/>
+       <UiMemento>0</UiMemento>
+       <Flags>0</Flags>
+       <PriorityIndex>0</PriorityIndex>
+       <EffectFiltersBA/>
+       <ImportExportMetadataBA/>
+       <RenderTextEnabled>true</RenderTextEnabled>
+       <RenderTextGanged>true</RenderTextGanged>
+       <RenderTextPrefixed>true</RenderTextPrefixed>
+       <In/>
+      </Sm2TiGenerator>
+     </Element>

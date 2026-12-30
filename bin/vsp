@@ -1,0 +1,133 @@
+#!/bin/bash
+# VSPackage CLI. Opis: README.md
+D="$(cd "$(dirname "$0")/.." && pwd)"
+# skrypty uruchamiane wewnątrz Resolve czytają stąd, gdzie leży repozytorium
+mkdir -p "$HOME/.vsp" && { [ "$(cat "$HOME/.vsp/root" 2>/dev/null)" = "$D" ] || echo "$D" > "$HOME/.vsp/root"; }
+cmd="$1"; shift 2>/dev/null
+case "$cmd" in
+  job)  exec python3 "$D/scripts/vsp_job.py" "$@" ;;
+  ds)   exec python3 "$D/scripts/vsp_ds.py" "$@" ;;
+  transcribe) exec python3 "$D/scripts/vsp_transcribe.py" "$@" ;;
+  candidates) exec python3 "$D/scripts/vsp_candidates.py" "$@" ;;
+  review) exec python3 "$D/scripts/vsp_review.py" "$@" ;;
+  render) exec python3 "$D/scripts/vsp_render.py" "$@" ;;
+  mix) exec python3 "$D/scripts/vsp_mix.py" "$@" ;;
+  check) exec python3 "$D/scripts/vsp_check.py" "$@" ;;
+  drive) exec python3 "$D/scripts/vsp_drive.py" "$@" ;;
+  preview) exec python3 "$D/scripts/vsp_preview.py" "$@" ;;
+  reels) exec python3 "$D/scripts/vsp_reels.py" "$@" ;;
+  cut) exec python3 "$D/scripts/vsp_cut.py" "$@" ;;
+  readback) exec python3 "$D/scripts/vsp_readback.py" "$@" ;;
+  captions) exec python3 "$D/scripts/vsp_captions.py" "$@" ;;
+  learn) exec python3 "$D/scripts/vsp_learn.py" "$@" ;;
+  stab) exec python3 "$D/scripts/vsp_stab.py" "$@" ;;
+  graphics|zooms|sound|ai|assemble|reformat) exec python3 "$D/scripts/vsp_layers.py" "$cmd" "$@" ;;
+  hf)   exec "$D/node_modules/.bin/hyperframes" "$@" ;;
+  *)
+    cat <<USAGE
+vsp job init NAZWA --ds DESIGN_SYSTEM [--project PROJEKT_RESOLVE] [--workflow resolve|hyperframes|editor]
+                                              nowy job; bez design systemu: STOP; workflow: pytasz użytkownika na starcie
+vsp job init NAZWA --no-ds [--project ...]  job bez design systemu: ustawienia tylko w <job>/ds/,
+                                              bez learn; na koniec vsp job purge JOB [--yes] (usuwa job)
+vsp job list | show JOB
+vsp job clean JOB|--all [--work] [--yes]       pliki pośrednie i stare rendery do Kosza (OG17); bez --yes lista;
+                                              po rundzie bez --work, na koniec joba z --work
+vsp job stage JOB ETAP STATUS [--note ...]    etapy: intake transcribe candidates cut readback graphics
+                                              captions sound ai assemble render review learn
+                                              statusy: pending running waiting blocked done skipped
+vsp job set JOB design_system|kind|workflow|review_url|review_slug|language|fps|project|source_timeline|cut_timeline WARTOŚĆ
+                                              kind: webinar (rolki) | episode (odcinek) | ads (podejścia)
+                                              workflow: resolve | hyperframes (bez Resolve) | editor (inny edytor)
+vsp job source JOB [--import] [--add PLIK...] [--transcribe NAZWA...] [--speakers]
+                                              źródła (import z resolve/intake.py); --speakers: kamerki StreamYard
+vsp job note JOB "tekst"
+vsp transcribe JOB [--source NAZWA] [--range OD-DO] [--language pl|en] [--model large-v3] [--force | --refix]
+                                              WhisperX + słownik -> transcribe/words.json, transcript.txt
+                                              multicam bez pliku: audio z Resolve (resolve/audio.py)
+vsp candidates JOB [--auto [--script SKRYPT]] [--add PLIK.json] [--set ID k=v] [--remove ID...]
+                                              kandydaci na granicach słów -> cut/candidates.json (+ .md)
+vsp preview JOB [--gap S]                     podgląd bez renderu: kompozycja HyperFrames ze źródeł
+vsp cut JOB picks [--only ...] [--drop ...] [--order ...]   wybór agenta -> cut/picks.json (bez akceptu)
+vsp cut JOB plan [--version N] | check        plan cięcia -> cut/cut_plan.json; sprawdzenie timeline'u
+vsp reels JOB KROK [opcje]                    rolki 9:16 bez Resolve, wspólny kod dla każdego design systemu:
+                                              setup speakers letters cut gaps draft hear align (cięcie z dźwięku),
+                                              frame framecheck look (stały kadr, RL16), boards (plansze z design systemu),
+                                              plan ctrl loudness; opis: vsp reels --help, scripts/reels/README.md
+vsp readback JOB [--accept | --from-plan]     timeline -> cut/readback.json; --from-plan: bez Resolve
+vsp captions JOB cues [--preset P] [--format F] | import PLIK.json | build | render [--force] | check  [--format 1x1]
+                                              napisy: cue'y z cut/readback.json -> kawałki HyperFrames -> ProRes 4444
+                                              + cień (cache); import: poprawki agenta z markerów przeglądu
+vsp zooms JOB propose --auto [--add PLIK] | drt [--format 1x1] | check [--format 1x1]
+                                              zbliżenia: punch na cięciach w mowie (ZB3), push w hooku, oczy z DS;
+                                              adjustment clipy z dynamic zoom przez DRT (resolve/layers.py)
+vsp graphics JOB propose --add PLIK | build | render | check [--format 1x1]
+                                              grafiki graphics-kit (EF1, EF2) -> ProRes 4444 z alfą (cache), V4 ANIMACJE
+vsp ai JOB propose --add PLIK | previews | costs | attach ID PLIK|URL | check [--format 1x1]
+                                              stocki Magnific: warianty, podglądy, koszt przed pobraniem, V3 STOCKI
+vsp sound JOB propose --auto [--music PLIK] | previews | attach ID PLIK|URL | check
+                                              SFX z indeksu (DZ2, DZ4), muzyka 3 + 1 (DZ3), A2-A4 SFX, A5 MUZYKA, 0 dB
+vsp stab JOB matte|analyze|render|check|all NAZWA [--books]
+                                              stabilizacja do tła jak ze statywu + wycięcie postaci (RVM)
+                                              z pokolorowanych plate'ów (OG14) -> Stabilizacja/, Wycięcia/
+vsp LAYER JOB import PLIK.json                poprawki agenta z markerów przeglądu (plan warstwy)
+vsp assemble JOB [--format 1x1]               check wszystkich warstw i napisów -> etap assemble
+vsp reformat JOB plan                         Ads 1:1: kadr stały na oczy (potem make_square w Resolve)
+vsp review JOB plan [--note T] | add PLIK [--mat m01] | build | files [--new] | import PLIK | frame ID | done ID "odpowiedź" | accept
+                                              przegląd jak frame.io: rendery materiałów, markery użytkownika (klatka,
+                                              zakres, rysunek), wersje v1, v2...; zastępuje storyboard
+vsp review JOB plan --draft | titles PLIK | choices PLIK
+                                              szkic przed pełnym renderem: pocięta rolka z dźwiękiem (720p) i 3 tytuły do
+                                              przełączania; użytkownik wybiera tytuł albo odrzuca, plan bierze tylko wybrane
+vsp review JOB hooks [PLIK] [--style DS]      drugi hook rolki (A i B do testów): teksty ze strony i co czeka na render;
+                                              potem vsp render JOB --hook-b, build, files --hook-b
+vsp review JOB progress [--start T --steps "A|B" --mins "10|40" --marks id] [--step N] [--left MIN] [--done | --fail T]
+                                              postęp i szacowany czas do końca na stronie przeglądu (wpis do db_write)
+vsp review JOB accepts PLIK | final [--fail T]
+                                              przycisk "Akceptuj" na stronie: plik w pełnej jakości na Dysk Google
+                                              (<job>/final), link i stan z powrotem na stronie (wpisy do db_write)
+vsp render JOB [--only m01,...] [--covers-only | --hook-b]
+                                              render bez Resolve (workflow hyperframes/editor): źródło + zbliżenia +
+                                              stocki + grafiki + napisy + dźwięk -> <media_dir>/Render
+vsp mix file GŁOS OUT.wav [--music PLIK] [--sfx PLIK...] | job JOB on|off | chain PLIK NAZWA | setup
+                                              miks bez Resolve na wtyczkach użytkownika: RX 12 Dialogue Isolate, chain głosu,
+                                              muzyka i SFX (OG2), MASTER, -14 LUFS; job: tak samo w vsp render
+vsp check JOB [--v N] [--only m01,...] | ok MAT GRUPA "powód"
+                                              kontrola gotowych rolek (sama po vsp render i przed vsp review build): kadr,
+                                              warstwy, słowa, głośność, plik; rolka z błędem nie wchodzi na stronę
+vsp drive check | JOB [--v N]                 mastery przez Cyberducka (duck) na Dysk Google (config.json "drive"),
+                                              link "Oryginał na Google Drive" na stronie przeglądu
+vsp job brief JOB ETAP [--extra ...]          brief sesji w sessions/ETAP.md
+vsp job parallel JOB start | status           etap 7 w sesjach równoległych: briefy ai/graphics/captions/sound (po zbliżeniach
+                                              w Resolve), potem zebranie wyników i kolejność wstawiania w Resolve
+vsp job session JOB ETAP started|ready|placed|failed [--note ...] [--session ID]
+                                              sesja równoległa zgłasza stan (ready sprawdza pliki, placed - check w Resolve)
+vsp learn JOB note "TEKST" [--area OBSZAR]    odpowiedź z okna pytań jako poprawka
+vsp learn JOB collect                         poprawki użytkownika (readback, markery przeglądu, Resolve, okno pytań) -> learn/corrections.md
+vsp learn JOB propose --add PLIK.json         propozycje zasad [{key, text, area, from, param?}]
+vsp learn JOB decide ID [ds|rules|reject] [--text ...]   decyzja użytkownika z okna pytań: design system (domyślnie, DSn),
+                                              ogólna (rules/, numer, data, źródło) albo odrzucona; log w rules/learned.json
+vsp learn JOB brief                           koniec rundy: uwagi bez decyzji -> sessions/learn.md, zadanie dla osobnego wątku
+vsp learn JOB once p01 p02                    uwagi, które użytkownik zostawił jako jednorazowe
+vsp learn JOB show
+vsp ds list | check NAZWA | page NAZWA | feedback NAZWA --from PLIK | approve NAZWA [--from PLIK] | remove NAZWA
+vsp ds new NAZWA [--extends RODZIC] [--test]  szkielet z _template (używa skill nowy-design-system)
+vsp hf ...                                    HyperFrames CLI (wersja z package.json)
+
+Wewnątrz Resolve (MCP run_script_unsafe):
+  exec(open("$D/resolve/bins.py").read()); result = ensure_bins(resolve, "JOB_DIR/job.json")
+  exec(open("$D/resolve/intake.py").read()); result = read_sources(resolve, "JOB_DIR/job.json")
+  exec(open("$D/resolve/audio.py").read()); result = start_source_audio(resolve, "JOB_DIR/job.json", "KLIP", OD, DO[, video=True])
+                                             potem finish_source_audio(resolve, "JOB_DIR/job.json", JOB_ID) aż done
+  exec(open("$D/resolve/cut.py").read()); result = build_cut(resolve, "JOB_DIR/job.json")   (+ smart_switch dla odcinków)
+  exec(open("$D/resolve/readback.py").read()); result = dump_timeline(resolve, "JOB_DIR/job.json")
+  exec(open("$D/resolve/review.py").read()); result = start_review_render(resolve, "JOB_DIR/job.json")
+                                             potem finish_review_render(resolve, "JOB_DIR/job.json") aż done
+  exec(open("$D/resolve/captions.py").read()); result = place_captions(resolve, "JOB_DIR/job.json"[, "1x1"])
+  exec(open("$D/resolve/layers.py").read()); result = export_base(resolve, "JOB_DIR/job.json"[, "1x1"])
+                                             potem vsp zooms JOB drt, import_zooms(resolve, "JOB_DIR/job.json"[, "1x1"])
+                                             place_layer(resolve, "JOB_DIR/job.json", "graphics"|"ai"|"sound"[, "1x1"])
+                                             make_square(resolve, "JOB_DIR/job.json")   (Ads 1:1)
+                                             dump_layers(resolve, "JOB_DIR/job.json"[, "1x1"])   (learn: zmiany użytkownika)
+USAGE
+    ;;
+esac

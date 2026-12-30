@@ -1,0 +1,197 @@
+{
+  "jobs_dir": "jobs",
+  "design_systems_dir": "design-systems",
+  "rules_dir": "rules",
+  "captions_kit_dir": "captions-kit",
+  "glossaries": {
+    "common": "glossary/common.json",
+    "pl": "glossary/pl.json",
+    "en": "glossary/en.json"
+  },
+  "transcribe": {
+    "model": "large-v3",
+    "long_model": "large-v3",
+    "long_minutes": 20
+  },
+  "sfx_libraries": [],
+  "sfx_inbox": "",
+  "music_libraries": [],
+  "drive": {
+    "remote": "",
+    "username": "",
+    "folder_url": ""
+  },
+  "sfx_index": "library/sfx-index.json",
+  "defaults": {
+    "fps": 25,
+    "formats": {
+      "9x16": [1080, 1920],
+      "16x9": [1920, 1080],
+      "1x1": [1080, 1080],
+      "4x3": [2048, 1536]
+    },
+    "reel_gap_frames": 320
+  },
+  "media_pool": {
+    "Źródła": [],
+    "Timeline": [],
+    "Warstwy": [
+      "Animacje",
+      "Napisy",
+      "Stocki",
+      "AI"
+    ],
+    "Audio": [
+      "Muzyka",
+      "SFX"
+    ]
+  },
+  "resolve_tracks": {
+    "video": {
+      "1": "KAMERA",
+      "2": "ZBLIŻENIA",
+      "3": "STOCKI",
+      "4": "ANIMACJE",
+      "5": "PRZEJŚCIA",
+      "6": "CIEŃ NAPISÓW",
+      "7": "NAPISY",
+      "8": "LOGO",
+      "9": "PODPISY"
+    },
+    "audio": {
+      "1": "DIALOG",
+      "2": "SFX",
+      "3": "SFX 2",
+      "4": "SFX 3",
+      "5": "MUZYKA"
+    }
+  },
+  "cut": {
+    "margin_before_frames": 6,
+    "margin_after_frames": 10,
+    "reel_min_s": 15,
+    "reel_max_s": 90,
+    "repeat_window_s": 8
+  },
+  "python": {
+    "data": "~/.vsp/data-venv/bin/python",
+    "whisperx": "~/.vsp/whisperx-venv/bin/python3"
+  },
+  "reels": {
+    "zoom": 1.15,
+    "eye_line": [0.3, 0.42, 0.36],
+    "gap_s": 0.28
+  },
+  "check": {
+    "full": false,
+    "block": false,
+    "frame_jump": 0.01,
+    "face_off": 0.04,
+    "lean": 0.1,
+    "lean_share": 0.6,
+    "face_touch": 0.05,
+    "face_cover": 0.12,
+    "min_s": 0.4,
+    "bottom_warn": 0.72,
+    "bottom_max": 0.8,
+    "caption_moves": false,
+    "pause_s": 0.5,
+    "cut_db": 15,
+    "cut_warn_db": 6,
+    "lufs": -14,
+    "lufs_tol": 1.0,
+    "peak_max": -0.9
+  },
+  "caption_fonts": [
+    {
+      "family": "Montserrat",
+      "weight": 800,
+      "file": "~/Library/Fonts/Montserrat-ExtraBold.ttf"
+    },
+    {
+      "family": "Montserrat",
+      "weight": 900,
+      "file": "~/Library/Fonts/Montserrat-Black.ttf"
+    },
+    {
+      "family": "Poppins",
+      "weight": 800,
+      "file": "~/Library/Fonts/Poppins-ExtraBold.ttf"
+    },
+    {
+      "family": "Poppins",
+      "weight": 900,
+      "file": "~/Library/Fonts/Poppins-Black.ttf"
+    },
+    {
+      "family": "Inter",
+      "weight": 800,
+      "file": "~/Library/Fonts/InterVariable.ttf"
+    },
+    {
+      "family": "Anton",
+      "weight": 400,
+      "file": "~/Library/Fonts/Anton-Regular.ttf"
+    },
+    {
+      "family": "Bebas Neue",
+      "weight": 400,
+      "file": "~/Library/Fonts/BebasNeue-Regular.ttf"
+    },
+    {
+      "family": "Barlow Condensed",
+      "weight": 800,
+      "file": "~/Library/Fonts/BarlowCondensed-ExtraBold.ttf"
+    },
+    {
+      "family": "Cabinet Grotesk",
+      "weight": 800,
+      "file": "~/Library/Fonts/CabinetGrotesk-Extrabold.otf"
+    },
+    {
+      "family": "Chakra Petch",
+      "weight": 700,
+      "file": "~/Library/Fonts/ChakraPetch-Bold.ttf"
+    },
+    {
+      "family": "Clash Display",
+      "weight": 700,
+      "file": "~/Library/Fonts/ClashDisplay-Variable.ttf"
+    },
+    {
+      "family": "Exo 2",
+      "weight": 800,
+      "file": "~/Library/Fonts/Exo2-ExtraBold.ttf"
+    },
+    {
+      "family": "Host Grotesk",
+      "weight": 800,
+      "file": "~/Library/Fonts/HostGrotesk-VariableFont_wght.ttf"
+    },
+    {
+      "family": "Oswald",
+      "weight": 700,
+      "file": "~/Library/Fonts/Oswald-Bold.ttf"
+    },
+    {
+      "family": "Red Hat Display",
+      "weight": 800,
+      "file": "~/Library/Fonts/RedHatDisplay-VariableFont_wght.ttf"
+    },
+    {
+      "family": "Work Sans",
+      "weight": 800,
+      "file": "~/Library/Fonts/WorkSans-ExtraBold.ttf"
+    },
+    {
+      "family": "General Sans",
+      "weight": 700,
+      "file": "~/Library/Fonts/GeneralSans-Variable.ttf"
+    },
+    {
+      "family": "Sora",
+      "weight": 800,
+      "file": "~/Library/Fonts/Sora-VariableFont_wght.ttf"
+    }
+  ]
+}
